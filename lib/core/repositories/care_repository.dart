@@ -76,6 +76,9 @@ abstract interface class CareRepository {
 
   Future<List<MedicationModel>> loadMedications(String patientId);
 
+  /// One entry per day for the last [days] days, oldest first.
+  Future<List<DayAdherence>> loadDoseHistory(String patientId, {int days = 7});
+
   Future<PatientDetails> loadPatientDetails(String patientId);
 
   Future<void> updatePatientDetails({

@@ -1006,6 +1006,16 @@ final locationTrackerProvider = Provider<LocationTracker?>((ref) {
   return tracker;
 });
 
+/// The selected patient's doses over the last 7 days. Reloads whenever
+/// today's doses change.
+final doseHistoryProvider = FutureProvider<List<DayAdherence>>((ref) async {
+  final repository = ref.watch(careRepositoryProvider);
+  final patientId = ref.watch(patientProvider.select((p) => p.id));
+  ref.watch(doseInstancesProvider);
+  if (repository == null || patientId.isEmpty) return const [];
+  return repository.loadDoseHistory(patientId);
+});
+
 /// Patients a caregiver can switch between. Refreshed with care data, so a
 /// newly connected patient appears.
 final accessiblePatientsProvider =

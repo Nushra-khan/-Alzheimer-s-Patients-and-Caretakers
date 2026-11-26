@@ -568,3 +568,22 @@ class PatientDetails {
     );
   }
 }
+
+/// How one day's doses went, for the caregiver's weekly history.
+class DayAdherence {
+  final DateTime date;
+  final int taken;
+  final int skipped;
+  final int missed;
+  final int pending;
+
+  const DayAdherence({
+    required this.date,
+    required this.taken,
+    required this.skipped,
+    required this.missed,
+    required this.pending,
+  });
+
+  int get total => taken + skipped + missed + pending;
+}

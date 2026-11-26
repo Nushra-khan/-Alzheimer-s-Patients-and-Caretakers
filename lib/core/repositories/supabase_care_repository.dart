@@ -312,6 +312,49 @@ class SupabaseCareRepository implements CareRepository {
   );
 
   @override
+  Future<List<DayAdherence>> loadDoseHistory(
+    String patientId, {
+    int days = 7,
+  }) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final start = today.subtract(Duration(days: days - 1));
+    final rows = await _client
+        .from('dose_instances')
+        .select('scheduled_for, status')
+        .eq('patient_id', patientId)
+        .gte('scheduled_for', start.toUtc().toIso8601String())
+        .lt(
+          'scheduled_for',
+          today.add(const Duration(days: 1)).toUtc().toIso8601String(),
+        );
+    final statusesByDay = <DateTime, List<String>>{};
+    for (final row in rows) {
+      final at = DateTime.parse(row['scheduled_for'] as String).toLocal();
+      final day = DateTime(at.year, at.month, at.day);
+      (statusesByDay[day] ??= []).add(row['status'] as String? ?? '');
+    }
+    return [
+      for (var i = 0; i < days; i++)
+        _dayAdherence(
+          start.add(Duration(days: i)),
+          statusesByDay[start.add(Duration(days: i))] ?? const [],
+        ),
+    ];
+  }
+
+  static DayAdherence _dayAdherence(DateTime day, List<String> statuses) {
+    int count(String status) => statuses.where((s) => s == status).length;
+    return DayAdherence(
+      date: day,
+      taken: count('reported_taken'),
+      skipped: count('skipped'),
+      missed: count('overdue'),
+      pending: count('scheduled'),
+    );
+  }
+
+  @override
   Future<List<MedicationModel>> loadMedications(String patientId) async {
     final medicationRows = await _client
         .from('medications')
