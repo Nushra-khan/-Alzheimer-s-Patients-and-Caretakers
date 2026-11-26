@@ -457,6 +457,13 @@ class MedicationModel {
   /// First day a dose is due (later than today when added after its time).
   final DateTime startsOn;
 
+  /// ISO weekdays it is taken on (1 = Monday ... 7 = Sunday). Empty means
+  /// every day.
+  final List<int> weekdays;
+
+  /// Last day it is taken, or null to continue until stopped.
+  final DateTime? endsOn;
+
   const MedicationModel({
     required this.id,
     required this.name,
@@ -465,6 +472,8 @@ class MedicationModel {
     required this.hour,
     required this.minute,
     required this.startsOn,
+    this.weekdays = const [],
+    this.endsOn,
   });
 
   MedicationModel copyWith({
@@ -473,6 +482,9 @@ class MedicationModel {
     String? instructions,
     int? hour,
     int? minute,
+    List<int>? weekdays,
+    DateTime? endsOn,
+    bool clearEndsOn = false,
   }) {
     return MedicationModel(
       id: id,
@@ -482,11 +494,27 @@ class MedicationModel {
       hour: hour ?? this.hour,
       minute: minute ?? this.minute,
       startsOn: startsOn,
+      weekdays: weekdays ?? this.weekdays,
+      endsOn: clearEndsOn ? null : endsOn ?? this.endsOn,
     );
   }
 
   /// Minutes after midnight, for sorting by time of day.
   int get minutesOfDay => hour * 60 + minute;
+
+  bool get isEveryDay => weekdays.isEmpty || weekdays.length == 7;
+
+  /// Whether a dose is due on [day] (ignoring the time of day).
+  bool runsOn(DateTime day) {
+    final date = DateTime(day.year, day.month, day.day);
+    final start = DateTime(startsOn.year, startsOn.month, startsOn.day);
+    final end = endsOn;
+    if (date.isBefore(start)) return false;
+    if (end != null && date.isAfter(DateTime(end.year, end.month, end.day))) {
+      return false;
+    }
+    return isEveryDay || weekdays.contains(day.weekday);
+  }
 }
 
 /// The patient's full profile: name, birth date, photo and the care details

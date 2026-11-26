@@ -101,6 +101,15 @@ abstract interface class CareRepository {
     required String relationship,
   });
 
+  /// [weekdays] null or all seven means every day; [endsOn] null means no
+  /// end date.
+  Future<void> updateMedicationDays({
+    required String patientId,
+    required String medicationId,
+    required List<int>? weekdays,
+    required DateTime? endsOn,
+  });
+
   Future<void> updateMedicationTime({
     required String patientId,
     required String medicationId,

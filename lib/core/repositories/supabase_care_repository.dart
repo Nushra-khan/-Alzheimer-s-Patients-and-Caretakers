@@ -364,7 +364,10 @@ class SupabaseCareRepository implements CareRepository {
     if (medicationRows.isEmpty) return const [];
     final scheduleRows = await _client
         .from('medication_schedules')
-        .select('medication_id, local_time, starts_on, created_at')
+        .select(
+          'medication_id, local_time, starts_on, ends_on, recurrence, '
+          'created_at',
+        )
         .inFilter(
           'medication_id',
           medicationRows.map((row) => row['id'] as String).toList(),
@@ -378,10 +381,22 @@ class SupabaseCareRepository implements CareRepository {
         () => row,
       );
     }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     final medications = <MedicationModel>[];
     for (final row in medicationRows) {
       final schedule = scheduleByMedication[row['id'] as String];
       if (schedule == null) continue;
+      final endsOn = DateTime.tryParse(schedule['ends_on'] as String? ?? '');
+      // A course that has finished no longer needs reminders or a card.
+      if (endsOn != null && endsOn.isBefore(today)) continue;
+      final recurrence = schedule['recurrence'];
+      final weekdays = recurrence is Map && recurrence['frequency'] == 'weekly'
+          ? [
+              for (final day in (recurrence['days'] as List? ?? const []))
+                (day as num).toInt(),
+            ]
+          : const <int>[];
       final time = (schedule['local_time'] as String? ?? '09:00').split(':');
       medications.add(
         MedicationModel(
@@ -394,12 +409,30 @@ class SupabaseCareRepository implements CareRepository {
           startsOn:
               DateTime.tryParse(schedule['starts_on'] as String? ?? '') ??
               DateTime.now(),
+          weekdays: weekdays,
+          endsOn: endsOn,
         ),
       );
     }
     medications.sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
     return medications;
   }
+
+  @override
+  Future<void> updateMedicationDays({
+    required String patientId,
+    required String medicationId,
+    required List<int>? weekdays,
+    required DateTime? endsOn,
+  }) => _client.rpc<void>(
+    'update_medication_days',
+    params: {
+      'target_patient_id': patientId,
+      'target_medication_id': medicationId,
+      'weekdays': weekdays,
+      'end_date': endsOn == null ? null : _dateOnly(endsOn),
+    },
+  );
 
   @override
   Future<void> updateMedicationTime({

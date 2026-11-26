@@ -545,6 +545,34 @@ class MedicationsNotifier extends StateNotifier<List<MedicationModel>> {
     );
   }
 
+  Future<void> updateDays({
+    required String patientId,
+    required String medicationId,
+    required List<int> weekdays,
+    required DateTime? endsOn,
+  }) async {
+    final everyDay = weekdays.isEmpty || weekdays.toSet().length == 7;
+    await _repository?.updateMedicationDays(
+      patientId: patientId,
+      medicationId: medicationId,
+      weekdays: everyDay ? null : (weekdays.toSet().toList()..sort()),
+      endsOn: endsOn,
+    );
+    state = state
+        .map(
+          (m) => m.id == medicationId
+              ? m.copyWith(
+                  weekdays: everyDay
+                      ? const []
+                      : (weekdays.toSet().toList()..sort()),
+                  endsOn: endsOn,
+                  clearEndsOn: endsOn == null,
+                )
+              : m,
+        )
+        .toList();
+  }
+
   static List<MedicationModel> _sorted(List<MedicationModel> list) =>
       [...list]..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
 }
