@@ -26,173 +26,26 @@ class SchedulesScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header & Add Medication Button
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Medications',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onPressed: () => _showAddMedicationDialog(context, ref),
-                    icon: const Icon(Icons.add_rounded, size: 20),
-                    label: const Text(
-                      'Add',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
+              _MedicationsHeader(
+                medicationCount: medications.length,
+                todayDoses: todayDoses,
+                onAdd: () => _showAddMedicationDialog(context, ref),
               ),
-              const SizedBox(height: 16),
-
-              // Active medications (not just today's doses), so one that
-              // starts tomorrow can still be edited or stopped.
+              const SizedBox(height: 18),
               if (medications.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'No medications yet. Tap Add to create one.',
-                    style: TextStyle(color: AppTheme.textSecondary),
+                _EmptyMedications(
+                  onAdd: () => _showAddMedicationDialog(context, ref),
+                )
+              else
+                for (final med in medications)
+                  _MedicationTile(
+                    medication: med,
+                    badge: _medicationBadge(med, todayDoses),
+                    time: _formatTime(context, med.hour, med.minute),
+                    onEdit: () => _showEditMedicationDialog(context, ref, med),
+                    onStop: () =>
+                        _confirmMedicationDeactivation(context, ref, med),
                   ),
-                ),
-              ...medications.map((med) {
-                final badge = _medicationBadge(med, todayDoses);
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  elevation: 2,
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.all(18),
-                    leading: const CircleAvatar(
-                      backgroundColor: AppTheme.primaryContainer,
-                      radius: 26,
-                      child: Icon(
-                        Icons.medication_rounded,
-                        color: AppTheme.primaryColor,
-                        size: 26,
-                      ),
-                    ),
-                    title: Text(
-                      med.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                      ),
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 4),
-                        Text(
-                          '${med.dosage} • Daily at '
-                          '${_formatTime(context, med.hour, med.minute)}',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (med.instructions.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            med.instructions,
-                            style: const TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badge.background,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            badge.label,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: badge.color,
-                            ),
-                          ),
-                        ),
-                        PopupMenuButton<_MedicationAction>(
-                          tooltip: 'Medication options for ${med.name}',
-                          onSelected: (action) {
-                            switch (action) {
-                              case _MedicationAction.edit:
-                                _showEditMedicationDialog(context, ref, med);
-                                break;
-                              case _MedicationAction.deactivate:
-                                _confirmMedicationDeactivation(
-                                  context,
-                                  ref,
-                                  med,
-                                );
-                                break;
-                            }
-                          },
-                          itemBuilder: (context) => const [
-                            PopupMenuItem(
-                              value: _MedicationAction.edit,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.edit_outlined,
-                                    color: AppTheme.primaryColor,
-                                  ),
-                                  SizedBox(width: 10),
-                                  Text('Edit details'),
-                                ],
-                              ),
-                            ),
-                            PopupMenuItem(
-                              value: _MedicationAction.deactivate,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.remove_circle_outline_rounded,
-                                    color: AppTheme.alertRed,
-                                  ),
-                                  SizedBox(width: 10),
-                                  Text('Stop medication'),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-
               const SizedBox(height: 28),
 
               // Daily Routine Reminders Management
@@ -895,7 +748,7 @@ class SchedulesScreen extends ConsumerWidget {
       med.startsOn.day,
     );
     return _Badge(
-      startsOn.isAfter(today) ? 'STARTS TOMORROW' : 'NO DOSE TODAY',
+      startsOn.isAfter(today) ? 'Starts tomorrow' : 'No dose today',
       AppTheme.primaryColor,
       AppTheme.primaryContainer,
     );
@@ -923,24 +776,24 @@ class SchedulesScreen extends ConsumerWidget {
 }
 
 String _doseStatusLabel(DoseStatus status) => switch (status) {
-  DoseStatus.reportedTaken => 'TAKEN',
-  DoseStatus.skipped => 'SKIPPED',
-  DoseStatus.overdue => 'OVERDUE',
-  DoseStatus.scheduled => 'PENDING',
+  DoseStatus.reportedTaken => 'Taken',
+  DoseStatus.skipped => 'Skipped',
+  DoseStatus.overdue => 'Overdue',
+  DoseStatus.scheduled => 'Pending',
 };
 
 Color _doseStatusColor(DoseStatus status) => switch (status) {
   DoseStatus.reportedTaken => AppTheme.successGreen,
-  DoseStatus.skipped => Colors.blueGrey.shade700,
+  DoseStatus.skipped => AppTheme.textSecondary,
   DoseStatus.overdue => AppTheme.alertRed,
-  DoseStatus.scheduled => Colors.orange.shade900,
+  DoseStatus.scheduled => AppTheme.primaryColor,
 };
 
 Color _doseStatusBackground(DoseStatus status) => switch (status) {
   DoseStatus.reportedTaken => AppTheme.successGreenContainer,
-  DoseStatus.skipped => Colors.blueGrey.shade100,
-  DoseStatus.overdue => Colors.red.shade100,
-  DoseStatus.scheduled => Colors.orange.shade100,
+  DoseStatus.skipped => const Color(0xFFEDEBF1),
+  DoseStatus.overdue => AppTheme.alertRedContainer,
+  DoseStatus.scheduled => AppTheme.primaryContainer,
 };
 
 class _Badge {
@@ -986,6 +839,393 @@ class _TimeField extends StatelessWidget {
           enabled: enabled,
         ),
         child: Text(time.format(context)),
+      ),
+    );
+  }
+}
+
+class _MedicationsHeader extends StatelessWidget {
+  const _MedicationsHeader({
+    required this.medicationCount,
+    required this.todayDoses,
+    required this.onAdd,
+  });
+
+  final int medicationCount;
+  final List<DoseInstance> todayDoses;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final taken = todayDoses.where((d) => d.isReportedTaken).length;
+    final overdue = todayDoses
+        .where((d) => d.status == DoseStatus.overdue)
+        .length;
+    final pending = todayDoses
+        .where((d) => d.status == DoseStatus.scheduled)
+        .length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Medications',
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    medicationCount == 1
+                        ? '1 active medicine'
+                        : '$medicationCount active medicines',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 46),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(23),
+                ),
+              ),
+              onPressed: onAdd,
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text('Add'),
+            ),
+          ],
+        ),
+        if (todayDoses.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: _StatTile(
+                  label: 'Taken',
+                  value: taken,
+                  color: AppTheme.successGreen,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StatTile(
+                  label: 'Pending',
+                  value: pending,
+                  color: AppTheme.primaryColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StatTile(
+                  label: 'Overdue',
+                  value: overdue,
+                  color: AppTheme.alertRed,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final int value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceLight,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.outlineColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$value',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: value == 0 ? AppTheme.textSecondary : color,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MedicationTile extends StatelessWidget {
+  const _MedicationTile({
+    required this.medication,
+    required this.badge,
+    required this.time,
+    required this.onEdit,
+    required this.onStop,
+  });
+
+  final MedicationModel medication;
+  final _Badge badge;
+  final String time;
+  final VoidCallback onEdit;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final space = time.indexOf(' ');
+    final clock = space < 0 ? time : time.substring(0, space);
+    final period = space < 0 ? '' : time.substring(space + 1);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: AppTheme.surfaceLight,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onEdit,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: AppTheme.outlineColor),
+            ),
+            padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 62,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryContainer.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        clock,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                          color: AppTheme.onPrimaryContainer,
+                        ),
+                      ),
+                      if (period.isNotEmpty)
+                        Text(
+                          period,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primaryColor,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        medication.name,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        medication.dosage,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                      if (medication.instructions.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          medication.instructions,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.35,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badge.background,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          badge.label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: badge.color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<_MedicationAction>(
+                  tooltip: 'Medication options for ${medication.name}',
+                  icon: const Icon(
+                    Icons.more_vert_rounded,
+                    color: AppTheme.textSecondary,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  onSelected: (action) {
+                    switch (action) {
+                      case _MedicationAction.edit:
+                        onEdit();
+                      case _MedicationAction.deactivate:
+                        onStop();
+                    }
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: _MedicationAction.edit,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.edit_outlined,
+                            color: AppTheme.primaryColor,
+                          ),
+                          SizedBox(width: 10),
+                          Text('Edit details'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: _MedicationAction.deactivate,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.remove_circle_outline_rounded,
+                            color: AppTheme.alertRed,
+                          ),
+                          SizedBox(width: 10),
+                          Text('Stop medication'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyMedications extends StatelessWidget {
+  const _EmptyMedications({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 20),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceLight,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppTheme.outlineColor),
+      ),
+      child: Column(
+        children: [
+          const CircleAvatar(
+            radius: 30,
+            backgroundColor: AppTheme.primaryContainer,
+            child: Icon(
+              Icons.medication_outlined,
+              color: AppTheme.primaryColor,
+              size: 30,
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'No medicines yet',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Add the first medicine to start daily reminders.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+          ),
+          const SizedBox(height: 16),
+          TextButton.icon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add medicine'),
+          ),
+        ],
       ),
     );
   }
