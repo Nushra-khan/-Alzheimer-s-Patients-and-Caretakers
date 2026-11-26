@@ -34,6 +34,11 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
     final isDemoMode = ref.watch(careRepositoryProvider) == null;
     final hasSafeZone = safeZone.id.isNotEmpty;
     final reported = ref.watch(patientLocationProvider);
+    final trail = [
+      for (final point
+          in ref.watch(locationTrailProvider).valueOrNull ?? const [])
+        LatLng(point.latitude, point.longitude),
+    ];
     // Demo data has no real position; show the demo patient at home.
     final patientPoint = reported != null
         ? LatLng(reported.latitude, reported.longitude)
@@ -89,6 +94,19 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
                               color: status.color.withValues(alpha: 0.14),
                               borderColor: status.color,
                               borderStrokeWidth: 2,
+                            ),
+                          ],
+                        ),
+                      // Where the patient has been in the last 12 hours.
+                      if (trail.length >= 2)
+                        PolylineLayer(
+                          polylines: [
+                            Polyline(
+                              points: trail,
+                              strokeWidth: 4,
+                              color: AppTheme.primaryColor.withValues(
+                                alpha: 0.55,
+                              ),
                             ),
                           ],
                         ),
