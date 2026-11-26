@@ -12,13 +12,6 @@ class TodayScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final medications = ref.watch(doseInstancesProvider);
     final routines = ref.watch(routinesProvider);
-    final pendingMeds = medications
-        .where(
-          (dose) =>
-              dose.status == DoseStatus.scheduled ||
-              dose.status == DoseStatus.overdue,
-        )
-        .toList();
     final recordedDoseCount = medications
         .where(
           (dose) =>
@@ -41,186 +34,75 @@ class TodayScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Today's Greeting & Progress Hero Banner
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF6750A4), Color(0xFF4F378B)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primaryColor.withValues(alpha: 0.25),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: const [
-                              Icon(
-                                Icons.wb_sunny_rounded,
-                                color: Colors.amber,
-                                size: 28,
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                'Today',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white24,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              '$recordedDoseCount/${medications.length} Doses',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        pendingMeds.isEmpty
-                            ? 'All doses recorded.'
-                            : '${pendingMeds.length} dose(s) remaining',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Linear Progress Bar
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: medications.isEmpty
-                              ? 0
-                              : (recordedDoseCount / medications.length),
-                          backgroundColor: Colors.white24,
-                          color: AppTheme.primaryContainer,
-                          minHeight: 8,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _TodayHeader(doses: medications),
                 const SizedBox(height: 28),
-
-                // Upcoming Medications Header
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Medications',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                  ],
+                _SectionTitle(
+                  title: 'Medicines',
+                  trailing: medications.isEmpty
+                      ? null
+                      : '$recordedDoseCount of ${medications.length} done',
                 ),
                 const SizedBox(height: 14),
-
                 if (medications.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('No medication today'),
-                  )
+                  const _EmptyMedicines()
                 else
-                  ...medications.map(
-                    (med) => _MedicationCard(
-                      medication: med,
-                      onMarkTaken: () async {
-                        try {
-                          await ref
-                              .read(doseInstancesProvider.notifier)
-                              .reportDoseTaken(med.id);
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Marked as taken'),
-                              backgroundColor: AppTheme.successGreen,
-                            ),
-                          );
-                        } catch (error) {
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(readableAuthError(error))),
-                          );
-                        }
-                      },
-                      onSkip: () => _confirmSkipDose(context, ref, med),
-                      onCorrect: () async {
-                        try {
-                          await ref
-                              .read(doseInstancesProvider.notifier)
-                              .correctDose(med.id);
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Dose returned to pending'),
-                            ),
-                          );
-                        } catch (error) {
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(readableAuthError(error))),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-
-                const SizedBox(height: 32),
-
-                // Daily Routine Reminders Header
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Routine',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary,
+                  for (final group in _groupByPeriod(medications)) ...[
+                    _PeriodLabel(period: group.period),
+                    const SizedBox(height: 10),
+                    for (final med in group.doses)
+                      _MedicationCard(
+                        medication: med,
+                        onMarkTaken: () async {
+                          try {
+                            await ref
+                                .read(doseInstancesProvider.notifier)
+                                .reportDoseTaken(med.id);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '${med.medicineName} marked as taken',
+                                ),
+                                backgroundColor: AppTheme.successGreen,
+                              ),
+                            );
+                          } catch (error) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(readableAuthError(error))),
+                            );
+                          }
+                        },
+                        onSkip: () => _confirmSkipDose(context, ref, med),
+                        onCorrect: () async {
+                          try {
+                            await ref
+                                .read(doseInstancesProvider.notifier)
+                                .correctDose(med.id);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Dose moved back to pending'),
+                              ),
+                            );
+                          } catch (error) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(readableAuthError(error))),
+                            );
+                          }
+                        },
                       ),
-                    ),
-                    Text(
-                      '${routines.where((r) => r.isCompleted).length}/${routines.length} Done',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
+                    const SizedBox(height: 10),
                   ],
+
+                const SizedBox(height: 22),
+
+                _SectionTitle(
+                  title: 'Routine',
+                  trailing:
+                      '${routines.where((r) => r.isCompleted).length} of '
+                      '${routines.length} done',
                 ),
                 const SizedBox(height: 14),
 
@@ -272,7 +154,8 @@ class TodayScreen extends ConsumerWidget {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Skip this dose?'),
         content: Text(
-          '${dose.medicineName} will be recorded as skipped. You can correct it afterward if needed.',
+          '${dose.medicineName} will be recorded as skipped. You can undo '
+          'this afterwards.',
         ),
         actions: [
           TextButton(
@@ -303,6 +186,326 @@ class TodayScreen extends ConsumerWidget {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Medicines: header, grouping and cards
+// ---------------------------------------------------------------------------
+
+enum _Period { morning, afternoon, evening, night }
+
+_Period _periodOf(DateTime time) {
+  final hour = time.hour;
+  if (hour < 12) return _Period.morning;
+  if (hour < 17) return _Period.afternoon;
+  if (hour < 21) return _Period.evening;
+  return _Period.night;
+}
+
+List<({_Period period, List<DoseInstance> doses})> _groupByPeriod(
+  List<DoseInstance> doses,
+) {
+  final sorted = [...doses]
+    ..sort((a, b) => a.scheduledFor.compareTo(b.scheduledFor));
+  return [
+    for (final period in _Period.values)
+      if (sorted.any((d) => _periodOf(d.scheduledFor) == period))
+        (
+          period: period,
+          doses: sorted
+              .where((d) => _periodOf(d.scheduledFor) == period)
+              .toList(),
+        ),
+  ];
+}
+
+enum _DoseState { upcoming, dueNow, late, taken, skipped }
+
+_DoseState _stateOf(DoseInstance dose) {
+  if (dose.isReportedTaken) return _DoseState.taken;
+  if (dose.isSkipped) return _DoseState.skipped;
+  if (dose.status == DoseStatus.overdue) return _DoseState.late;
+  final minutes = DateTime.now().difference(dose.scheduledFor).inMinutes;
+  if (minutes > 30) return _DoseState.late;
+  if (minutes >= -30) return _DoseState.dueNow;
+  return _DoseState.upcoming;
+}
+
+String _greeting() {
+  final hour = DateTime.now().hour;
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+const _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+class _TodayHeader extends StatelessWidget {
+  const _TodayHeader({required this.doses});
+
+  final List<DoseInstance> doses;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final done = doses
+        .where((d) => d.isReportedTaken || d.isSkipped)
+        .length;
+    final taken = doses.where((d) => d.isReportedTaken).length;
+    final pending = [...doses.where((d) => d.isPending)]
+      ..sort((a, b) => a.scheduledFor.compareTo(b.scheduledFor));
+    final next = pending.isEmpty ? null : pending.first;
+    final progress = doses.isEmpty ? 0.0 : done / doses.length;
+
+    final String headline;
+    final String detail;
+    if (doses.isEmpty) {
+      headline = 'Nothing to take today';
+      detail = 'Enjoy your day';
+    } else if (next == null) {
+      headline = 'All done for today';
+      detail = '$taken of ${doses.length} medicines taken';
+    } else {
+      headline = 'Next: ${next.medicineName}';
+      detail = 'at ${TimeOfDay.fromDateTime(next.scheduledFor).format(context)}'
+          ' • ${pending.length} left today';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${_weekdays[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}',
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSecondary,
+            letterSpacing: 0.2,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _greeting(),
+          style: const TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceLight,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppTheme.outlineColor),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primaryColor.withValues(alpha: 0.06),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 68,
+                height: 68,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox.expand(
+                      child: CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 7,
+                        strokeCap: StrokeCap.round,
+                        backgroundColor: AppTheme.primaryContainer,
+                        color: next == null && doses.isNotEmpty
+                            ? AppTheme.successGreen
+                            : AppTheme.primaryColor,
+                      ),
+                    ),
+                    next == null && doses.isNotEmpty
+                        ? const Icon(
+                            Icons.check_rounded,
+                            color: AppTheme.successGreen,
+                            size: 30,
+                          )
+                        : Text(
+                            '$done/${doses.length}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      headline,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      detail,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.title, this.trailing});
+
+  final String title;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+        ),
+        if (trailing != null)
+          Text(
+            trailing!,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _PeriodLabel extends StatelessWidget {
+  const _PeriodLabel({required this.period});
+
+  final _Period period;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, icon) = switch (period) {
+      _Period.morning => ('Morning', Icons.wb_twilight_rounded),
+      _Period.afternoon => ('Afternoon', Icons.wb_sunny_outlined),
+      _Period.evening => ('Evening', Icons.nights_stay_outlined),
+      _Period.night => ('Night', Icons.bedtime_outlined),
+    };
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: AppTheme.textSecondary),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textSecondary,
+            letterSpacing: 0.3,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmptyMedicines extends StatelessWidget {
+  const _EmptyMedicines();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceLight,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppTheme.outlineColor),
+      ),
+      child: const Column(
+        children: [
+          CircleAvatar(
+            radius: 30,
+            backgroundColor: AppTheme.primaryContainer,
+            child: Icon(
+              Icons.medication_outlined,
+              color: AppTheme.primaryColor,
+              size: 30,
+            ),
+          ),
+          SizedBox(height: 14),
+          Text(
+            'No medicines today',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          SizedBox(height: 4),
+          Text(
+            'Your caregiver will add them here.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 15, color: AppTheme.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MedicationCard extends StatelessWidget {
   final DoseInstance medication;
   final VoidCallback onMarkTaken;
@@ -318,181 +521,269 @@ class _MedicationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isTaken = medication.isReportedTaken;
-    final bool isSkipped = medication.status == DoseStatus.skipped;
-    final bool isRecorded = isTaken || isSkipped;
+    final state = _stateOf(medication);
+    final recorded = state == _DoseState.taken || state == _DoseState.skipped;
+    final time = TimeOfDay.fromDateTime(medication.scheduledFor);
+    final timeText = time.format(context);
+    final spaceIndex = timeText.indexOf(' ');
+    final clock = spaceIndex < 0 ? timeText : timeText.substring(0, spaceIndex);
+    final period = spaceIndex < 0 ? '' : timeText.substring(spaceIndex + 1);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: isTaken
-            ? AppTheme.successGreenContainer.withValues(alpha: 0.35)
-            : isSkipped
-            ? Colors.orange.shade50
-            : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isTaken
-              ? AppTheme.successGreen
-              : isSkipped
-              ? Colors.orange.shade400
-              : Colors.grey.shade300,
-          width: isRecorded ? 2 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+    final accent = switch (state) {
+      _DoseState.taken => AppTheme.successGreen,
+      _DoseState.skipped => AppTheme.textSecondary,
+      _DoseState.late => AppTheme.alertRed,
+      _DoseState.dueNow => AppTheme.warningOrange,
+      _DoseState.upcoming => AppTheme.primaryColor,
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        decoration: BoxDecoration(
+          color: recorded ? const Color(0xFFFBFAFE) : AppTheme.surfaceLight,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: state == _DoseState.late
+                ? AppTheme.alertRed.withValues(alpha: 0.45)
+                : state == _DoseState.dueNow
+                ? AppTheme.warningOrange.withValues(alpha: 0.45)
+                : AppTheme.outlineColor,
+            width: state == _DoseState.late || state == _DoseState.dueNow
+                ? 1.5
+                : 1,
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+          boxShadow: recorded
+              ? null
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.035),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isTaken
-                      ? AppTheme.successGreen
-                      : isSkipped
-                      ? Colors.orange.shade400
-                      : AppTheme.primaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isTaken
-                      ? Icons.check_circle_rounded
-                      : isSkipped
-                      ? Icons.not_interested_rounded
-                      : Icons.medication_rounded,
-                  color: isRecorded ? Colors.white : AppTheme.primaryColor,
-                  size: 28,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 64,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.09),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          clock,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        if (period.isNotEmpty)
+                          Text(
+                            period,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: accent.withValues(alpha: 0.8),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                medication.medicineName,
+                                style: TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                  color: recorded
+                                      ? AppTheme.textSecondary
+                                      : AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                            _StateChip(state: state),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          medication.dosage,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        if (medication.instructions.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 1),
+                                child: Icon(
+                                  Icons.restaurant_menu_rounded,
+                                  size: 15,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  medication.instructions,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    height: 1.35,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 14),
+              if (recorded)
+                Row(
                   children: [
-                    Text(
-                      medication.medicineName,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: isTaken
-                            ? AppTheme.successGreen
-                            : isSkipped
-                            ? Colors.orange.shade900
-                            : AppTheme.textPrimary,
-                        decoration: isRecorded
-                            ? TextDecoration.lineThrough
-                            : null,
+                    Icon(
+                      state == _DoseState.taken
+                          ? Icons.check_circle_rounded
+                          : Icons.remove_circle_outline_rounded,
+                      size: 18,
+                      color: accent,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        state == _DoseState.taken
+                            ? _takenLabel(context, medication.reportedAt)
+                            : 'Skipped today',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${medication.dosage} • ${TimeOfDay.fromDateTime(medication.scheduledFor).format(context)}',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textSecondary,
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 40),
+                        foregroundColor: AppTheme.textSecondary,
+                      ),
+                      onPressed: onCorrect,
+                      child: const Text('Undo'),
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(96, 52),
+                        foregroundColor: AppTheme.textSecondary,
+                      ),
+                      onPressed: onSkip,
+                      child: const Text('Skip'),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 52),
+                          backgroundColor: state == _DoseState.late
+                              ? AppTheme.alertRed
+                              : AppTheme.primaryColor,
+                        ),
+                        onPressed: onMarkTaken,
+                        icon: const Icon(Icons.check_rounded),
+                        label: const Text('Mark as taken'),
                       ),
                     ),
                   ],
                 ),
-              ),
-              if (isRecorded)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isTaken
-                        ? AppTheme.successGreen
-                        : Colors.orange.shade700,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    isTaken ? 'TAKEN' : 'SKIPPED',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
             ],
           ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: isRecorded ? Colors.transparent : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.info_outline,
-                  size: 18,
-                  color: AppTheme.textSecondary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    medication.instructions,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
+        ),
+      ),
+    );
+  }
+}
 
-          if (isRecorded)
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 52),
-              ),
-              onPressed: onCorrect,
-              icon: const Icon(Icons.undo_rounded),
-              label: const Text('Correct status'),
-            )
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 52),
-                    ),
-                    onPressed: onSkip,
-                    icon: const Icon(Icons.not_interested_rounded),
-                    label: const Text('Skip'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 52),
-                    ),
-                    onPressed: onMarkTaken,
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('Taken'),
-                  ),
-                ),
-              ],
-            ),
-        ],
+String _takenLabel(BuildContext context, DateTime? at) => at == null
+    ? 'Taken'
+    : 'Taken at ${TimeOfDay.fromDateTime(at).format(context)}';
+
+class _StateChip extends StatelessWidget {
+  const _StateChip({required this.state});
+
+  final _DoseState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final (String label, Color fg, Color bg)? style = switch (state) {
+      _DoseState.taken => (
+        'Taken',
+        AppTheme.successGreen,
+        AppTheme.successGreenContainer,
+      ),
+      _DoseState.skipped => (
+        'Skipped',
+        AppTheme.textSecondary,
+        const Color(0xFFEDEBF1),
+      ),
+      _DoseState.late => (
+        'Late',
+        AppTheme.alertRed,
+        AppTheme.alertRedContainer,
+      ),
+      _DoseState.dueNow => (
+        'Due now',
+        AppTheme.warningOrange,
+        AppTheme.warningOrangeContainer,
+      ),
+      _DoseState.upcoming => null,
+    };
+    if (style == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: style.$3,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        style.$1,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: style.$2,
+        ),
       ),
     );
   }

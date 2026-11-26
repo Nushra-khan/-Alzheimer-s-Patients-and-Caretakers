@@ -260,14 +260,16 @@ void main() {
       const ProviderScope(child: MaterialApp(home: TodayScreen())),
     );
 
-    await tester.tap(find.text('Skip').first);
+    final skip = find.widgetWithText(OutlinedButton, 'Skip').first;
+    await tester.ensureVisible(skip);
+    await tester.tap(skip);
     await tester.pumpAndSettle();
     expect(find.text('Skip this dose?'), findsOneWidget);
 
     await tester.tap(find.text('Skip dose'));
     await tester.pumpAndSettle();
-    expect(find.text('SKIPPED'), findsOneWidget);
-    expect(find.text('Correct status'), findsWidgets);
+    expect(find.text('Skipped today'), findsOneWidget);
+    expect(find.text('Undo'), findsWidgets);
   });
 
   testWidgets('patient pull-to-refresh reloads care data', (
