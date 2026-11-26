@@ -45,3 +45,6 @@ app.*.map.json
 /android/app/release
 config/*.json
 /supabase/.temp/
+
+# Android Gradle output
+/android/build/
