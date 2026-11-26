@@ -1041,6 +1041,18 @@ final doseHistoryProvider = FutureProvider<List<DayAdherence>>((ref) async {
   return repository.loadDoseHistory(patientId);
 });
 
+/// Where the patient has been over the last 12 hours, for the map trail.
+/// Reloads whenever a new location arrives.
+final locationTrailProvider = FutureProvider<List<PatientLocation>>((
+  ref,
+) async {
+  final repository = ref.watch(careRepositoryProvider);
+  final patientId = ref.watch(patientProvider.select((p) => p.id));
+  ref.watch(patientLocationProvider);
+  if (repository == null || patientId.isEmpty) return const [];
+  return repository.loadLocationTrail(patientId);
+});
+
 /// Patients a caregiver can switch between. Refreshed with care data, so a
 /// newly connected patient appears.
 final accessiblePatientsProvider =

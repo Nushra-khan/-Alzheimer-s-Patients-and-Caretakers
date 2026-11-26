@@ -167,6 +167,12 @@ abstract interface class CareRepository {
 
   Future<LocationStatus> loadLocationStatus(String patientId);
 
+  /// The patient's positions over the last [hours] hours, oldest first.
+  Future<List<PatientLocation>> loadLocationTrail(
+    String patientId, {
+    int hours = 12,
+  });
+
   /// Sends the patient's position. Returns how many seconds to wait before
   /// the next update.
   Future<int> recordLocation({

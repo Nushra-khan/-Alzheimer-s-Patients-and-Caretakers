@@ -702,6 +702,26 @@ class SupabaseCareRepository implements CareRepository {
   }
 
   @override
+  Future<List<PatientLocation>> loadLocationTrail(
+    String patientId, {
+    int hours = 12,
+  }) async {
+    final rows = await _client.rpc<List<dynamic>>(
+      'get_location_trail',
+      params: {'target_patient_id': patientId, 'since_hours': hours},
+    );
+    return [
+      for (final row in rows.cast<Map<String, dynamic>>())
+        PatientLocation(
+          latitude: (row['latitude'] as num).toDouble(),
+          longitude: (row['longitude'] as num).toDouble(),
+          accuracyMeters: (row['accuracy_meters'] as num?)?.toDouble() ?? 0,
+          observedAt: _parseTime(row['observed_at']) ?? DateTime.now(),
+        ),
+    ];
+  }
+
+  @override
   Future<String> saveSafeZone({
     required String patientId,
     required String name,
