@@ -26,6 +26,8 @@ class PatientShellScreen extends ConsumerWidget {
     ref.watch(careRealtimeProvider);
     // Keeps location sharing running while the patient is signed in.
     ref.watch(locationTrackerProvider);
+    // Keeps medicine and routine reminders scheduled on this phone.
+    ref.watch(reminderSyncProvider);
     final selectedIndex = _selectedIndex(context);
 
     // Android Back: return to Today from other tabs; exit only from Today.

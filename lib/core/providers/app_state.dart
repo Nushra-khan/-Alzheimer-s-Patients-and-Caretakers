@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/auth/auth_service.dart';
 import '../config/app_config.dart';
 import '../location/location_tracker.dart';
+import '../reminders/reminder_plan.dart';
+import '../reminders/reminder_service.dart';
 import '../models/models.dart';
 import '../repositories/care_repository.dart';
 import '../repositories/supabase_care_repository.dart';
@@ -113,6 +115,7 @@ class SessionNotifier extends StateNotifier<AppSession> {
   /// Deletes the account on the server, then signs out on this phone.
   Future<void> deleteAccount() async {
     await _configuredAuth.deleteAccount();
+    if (!kIsWeb) unawaited(runReminderTask(ReminderService.instance.clear));
     state = const AppSession.signedOut();
   }
 
@@ -203,6 +206,10 @@ class SessionNotifier extends StateNotifier<AppSession> {
   }
 
   Future<void> signOut() async {
+    // The next person to use this phone must not get these reminders.
+    if (AppConfig.hasSupabaseConfiguration && !kIsWeb) {
+      unawaited(runReminderTask(ReminderService.instance.clear));
+    }
     try {
       if (_authService?.currentSession != null) {
         await _authService!.signOut();
@@ -982,6 +989,24 @@ final patientLocationProvider = StateProvider<PatientLocation?>((ref) {
   ref.watch(sessionProvider);
   ref.watch(selectedPatientIdProvider);
   return null;
+});
+
+/// Keeps the patient's phone reminders in step with their medicines,
+/// routines and today's doses. Watched by the patient shell.
+final reminderSyncProvider = Provider<void>((ref) {
+  final session = ref.watch(sessionProvider);
+  final repository = ref.watch(careRepositoryProvider);
+  final medications = ref.watch(medicationsProvider);
+  final routines = ref.watch(routinesProvider);
+  final doses = ref.watch(doseInstancesProvider);
+  if (kIsWeb || !session.canAccessPatient || repository == null) return;
+  final plan = planReminders(
+    medications: medications,
+    routines: routines,
+    todayDoses: doses,
+    now: DateTime.now(),
+  );
+  unawaited(runReminderTask(() => ReminderService.instance.sync(plan)));
 });
 
 /// Runs location tracking on the patient's phone while sharing is on.
