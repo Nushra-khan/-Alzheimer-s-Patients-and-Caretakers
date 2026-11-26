@@ -130,7 +130,7 @@ role key in the Flutter app or commit it to source control.
    ```
 
    The remote column in `migration list` should contain every local migration
-   from `0001` through `0020`.
+   from `0001` through `0021`.
 
 3. Check the resulting database schema:
 
@@ -250,6 +250,7 @@ flutter build appbundle --release --dart-define-from-file=config/production.json
 | `0018_profiles_and_account_deletion.sql` | Adds patient profile details, caregiver profiles, private profile photos (storage bucket and policies), and secure account deletion |
 | `0019_safe_zone_attribution.sql` | Records who configured the active Home safe zone and when it was changed |
 | `0020_scheduled_care_checks.sql` | Runs dose, overdue and phone-offline checks on the server every 5 minutes with pg_cron |
+| `0021_low_battery_alerts.sql` | Alerts caregivers when the patient's phone battery drops to 15% or lower |
 
 Never edit a migration that has already been applied to a shared environment.
 Create a new numbered migration for every schema or policy change.
