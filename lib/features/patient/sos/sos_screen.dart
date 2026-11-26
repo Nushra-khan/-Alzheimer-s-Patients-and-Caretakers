@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../app/theme.dart';
+import '../../../core/models/models.dart';
 import '../../../core/providers/app_state.dart';
 
 class SosScreen extends ConsumerStatefulWidget {
@@ -19,6 +20,10 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   Timer? _timer;
   bool _alertSent = false;
   DateTime? _alertSentTime;
+
+  /// The SOS alert just sent, so the screen can show when a caregiver
+  /// responds (alerts refresh live).
+  String? _sentAlertId;
 
   void _startSosCountdown() {
     setState(() {
@@ -63,11 +68,14 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _isCountingDown = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to send SOS. Call directly.')),
-      );
+      await _showSosFailedDialog();
       return;
     }
+    _sentAlertId = ref
+        .read(alertsProvider)
+        .where((alert) => alert.type == AlertType.sos)
+        .firstOrNull
+        ?.id;
 
     // Send a fresh location right away so caregivers can find the patient.
     final tracker = ref.read(locationTrackerProvider);
@@ -81,6 +89,69 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     });
   }
 
+  /// Opens the phone's messaging app with a help message addressed to the
+  /// emergency contacts. Works without internet over the mobile network.
+  Future<void> _textContacts() async {
+    final contacts = ref.read(emergencyContactsProvider);
+    final name = ref.read(patientProvider).name;
+    final numbers = [
+      for (final contact in contacts) contact.phone.replaceAll(' ', ''),
+    ];
+    if (numbers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No emergency contacts are saved yet.')),
+      );
+      return;
+    }
+    final message = Uri.encodeComponent(
+      'I need help. This is $name, sent from the Memora app. '
+      'Please call me now.',
+    );
+    final opened = await launchUrl(
+      Uri.parse('sms:${numbers.join(',')}?body=$message'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to open messages. Call instead.')),
+      );
+    }
+  }
+
+  Future<void> _showSosFailedDialog() {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(
+          Icons.wifi_off_rounded,
+          color: AppTheme.alertRed,
+          size: 40,
+        ),
+        title: const Text('SOS could not be sent'),
+        content: const Text(
+          'There may be no internet. Send a text message to your emergency '
+          'contacts, or call them below.',
+          style: TextStyle(fontSize: 16, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.alertRed),
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _textContacts();
+            },
+            icon: const Icon(Icons.sms_rounded),
+            label: const Text('Text contacts'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -90,6 +161,14 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   @override
   Widget build(BuildContext context) {
     final emergencyContacts = ref.watch(emergencyContactsProvider);
+    final sentAlert = _sentAlertId == null
+        ? null
+        : ref
+              .watch(alertsProvider)
+              .where((alert) => alert.id == _sentAlertId)
+              .firstOrNull;
+    final caregiverResponded =
+        sentAlert != null && sentAlert.status != AlertStatus.active;
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
@@ -239,11 +318,19 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                           color: AppTheme.textSecondary,
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
+                      _ResponseStatus(responded: caregiverResponded),
+                      const SizedBox(height: 20),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(220, 48),
                         ),
+                        onPressed: _textContacts,
+                        icon: const Icon(Icons.sms_outlined),
+                        label: const Text('Also text my contacts'),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
                         onPressed: _startSosCountdown,
                         icon: const Icon(Icons.refresh_rounded),
                         label: const Text('Send again'),
@@ -425,5 +512,52 @@ class _SosScreenState extends ConsumerState<SosScreen> {
 
   String _formatTimestamp(DateTime dt) {
     return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+/// Tells the patient whether a caregiver has seen their SOS yet.
+class _ResponseStatus extends StatelessWidget {
+  const _ResponseStatus({required this.responded});
+
+  final bool responded;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = responded ? AppTheme.successGreen : AppTheme.warningOrange;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: responded
+            ? AppTheme.successGreenContainer
+            : AppTheme.warningOrangeContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (responded)
+            Icon(Icons.check_circle_rounded, color: color, size: 26)
+          else
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5, color: color),
+            ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              responded
+                  ? 'A caregiver has seen your SOS. Help is on the way.'
+                  : 'Waiting for a caregiver to respond...',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
