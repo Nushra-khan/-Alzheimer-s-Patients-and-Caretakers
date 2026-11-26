@@ -16,6 +16,10 @@ class NoPatientConnectionException implements Exception {
 abstract interface class CareRepository {
   Future<String> resolveAccessiblePatientId();
 
+  /// Every patient this account can see: the patient themself, or all
+  /// patients a caregiver is linked to, oldest link first.
+  Future<List<({String id, String name})>> listAccessiblePatients();
+
   Future<PatientModel> loadPatient(String patientId);
 
   Future<List<DoseInstance>> loadTodayDoses(String patientId, DateTime day);

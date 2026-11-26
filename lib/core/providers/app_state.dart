@@ -22,6 +22,13 @@ final passwordRecoveryProvider = StateProvider<bool>((ref) => false);
 /// preselect the choice on the role screen after Google returns.
 final pendingSignupRoleProvider = StateProvider<UserRole?>((ref) => null);
 
+/// The patient a caregiver chose to view. Null means the first linked
+/// patient. Cleared on every sign-in.
+final selectedPatientIdProvider = StateProvider<String?>((ref) {
+  ref.watch(sessionProvider);
+  return null;
+});
+
 class SessionNotifier extends StateNotifier<AppSession> {
   SessionNotifier({void Function(bool)? onPasswordRecovery})
     : _onPasswordRecovery = onPasswordRecovery ?? _ignorePasswordRecovery,
@@ -282,6 +289,7 @@ final patientProvider = StateNotifierProvider<PatientNotifier, PatientModel>((
   ref,
 ) {
   ref.watch(sessionProvider);
+  ref.watch(selectedPatientIdProvider);
   return PatientNotifier(
     useDemoData: ref.watch(careRepositoryProvider) == null,
     repository: ref.watch(careRepositoryProvider),
@@ -461,6 +469,7 @@ class DoseInstanceNotifier extends StateNotifier<List<DoseInstance>> {
 final doseInstancesProvider =
     StateNotifierProvider<DoseInstanceNotifier, List<DoseInstance>>((ref) {
       ref.watch(sessionProvider);
+      ref.watch(selectedPatientIdProvider);
       return DoseInstanceNotifier(ref.watch(careRepositoryProvider));
     });
 
@@ -536,6 +545,7 @@ class MedicationsNotifier extends StateNotifier<List<MedicationModel>> {
 final medicationsProvider =
     StateNotifierProvider<MedicationsNotifier, List<MedicationModel>>((ref) {
       ref.watch(sessionProvider);
+      ref.watch(selectedPatientIdProvider);
       final repository = ref.watch(careRepositoryProvider);
       if (repository != null) {
         return MedicationsNotifier(repository: repository);
@@ -665,6 +675,7 @@ class RoutineNotifier extends StateNotifier<List<RoutineItem>> {
 final routinesProvider =
     StateNotifierProvider<RoutineNotifier, List<RoutineItem>>((ref) {
       ref.watch(sessionProvider);
+      ref.watch(selectedPatientIdProvider);
       return RoutineNotifier(
         useDemoData: ref.watch(careRepositoryProvider) == null,
         repository: ref.watch(careRepositoryProvider),
@@ -815,6 +826,7 @@ final alertsProvider = StateNotifierProvider<AlertNotifier, List<AlertModel>>((
   ref,
 ) {
   ref.watch(sessionProvider);
+  ref.watch(selectedPatientIdProvider);
   return AlertNotifier(ref.watch(careRepositoryProvider));
 });
 
@@ -836,9 +848,11 @@ final careBootstrapProvider = FutureProvider<CareBootstrapStatus>((ref) async {
     return CareBootstrapStatus.ready;
   }
 
+  final selectedPatientId = ref.watch(selectedPatientIdProvider);
   late final String patientId;
   try {
-    patientId = await repository.resolveAccessiblePatientId();
+    patientId =
+        selectedPatientId ?? await repository.resolveAccessiblePatientId();
   } on NoPatientConnectionException {
     if (!session.canAccessCaregiver) rethrow;
     // Load the caregiver's own profile so the Profile tab works before a
@@ -966,6 +980,7 @@ String _clockTime(DateTime time) {
 /// The patient's last reported position, shown on the caregiver's map.
 final patientLocationProvider = StateProvider<PatientLocation?>((ref) {
   ref.watch(sessionProvider);
+  ref.watch(selectedPatientIdProvider);
   return null;
 });
 
@@ -991,6 +1006,17 @@ final locationTrackerProvider = Provider<LocationTracker?>((ref) {
   return tracker;
 });
 
+/// Patients a caregiver can switch between. Refreshed with care data, so a
+/// newly connected patient appears.
+final accessiblePatientsProvider =
+    FutureProvider<List<({String id, String name})>>((ref) async {
+      final session = ref.watch(sessionProvider);
+      final repository = ref.watch(careRepositoryProvider);
+      if (!session.canAccessCaregiver || repository == null) return const [];
+      ref.watch(careBootstrapProvider);
+      return repository.listAccessiblePatients();
+    });
+
 Future<void> refreshCareData(WidgetRef ref) async {
   ref.invalidate(careBootstrapProvider);
   await ref.read(careBootstrapProvider.future);
@@ -1001,9 +1027,11 @@ final careRealtimeProvider = StreamProvider<void>((ref) async* {
   final repository = ref.watch(careRepositoryProvider);
   if (session.role == null || repository == null) return;
 
+  final selectedPatientId = ref.watch(selectedPatientIdProvider);
   late final String patientId;
   try {
-    patientId = await repository.resolveAccessiblePatientId();
+    patientId =
+        selectedPatientId ?? await repository.resolveAccessiblePatientId();
   } on NoPatientConnectionException {
     return;
   }
@@ -1109,6 +1137,7 @@ class SafeZoneNotifier extends StateNotifier<SafeZoneModel> {
 final safeZoneProvider = StateNotifierProvider<SafeZoneNotifier, SafeZoneModel>(
   (ref) {
     ref.watch(sessionProvider);
+    ref.watch(selectedPatientIdProvider);
     return SafeZoneNotifier(
       useDemoData: ref.watch(careRepositoryProvider) == null,
       repository: ref.watch(careRepositoryProvider),
@@ -1161,6 +1190,7 @@ class CaregiversNotifier extends StateNotifier<List<CaregiverModel>> {
 final caregiversProvider =
     StateNotifierProvider<CaregiversNotifier, List<CaregiverModel>>((ref) {
       ref.watch(sessionProvider);
+      ref.watch(selectedPatientIdProvider);
       return CaregiversNotifier(
         useDemoData: ref.watch(careRepositoryProvider) == null,
         repository: ref.watch(careRepositoryProvider),
@@ -1271,6 +1301,7 @@ class PatientDetailsNotifier extends StateNotifier<PatientDetails?> {
 final patientDetailsProvider =
     StateNotifierProvider<PatientDetailsNotifier, PatientDetails?>((ref) {
       ref.watch(sessionProvider);
+      ref.watch(selectedPatientIdProvider);
       final repository = ref.watch(careRepositoryProvider);
       if (repository != null) return PatientDetailsNotifier(null, repository);
       // Demo mode: details matching the demo patient.
@@ -1376,6 +1407,7 @@ final emergencyContactsProvider =
       ref,
     ) {
       ref.watch(sessionProvider);
+      ref.watch(selectedPatientIdProvider);
       return EmergencyContactsNotifier(
         useDemoData: ref.watch(careRepositoryProvider) == null,
         repository: ref.watch(careRepositoryProvider),

@@ -45,6 +45,32 @@ class SupabaseCareRepository implements CareRepository {
   }
 
   @override
+  Future<List<({String id, String name})>> listAccessiblePatients() async {
+    final rows = await _client
+        .from('patients')
+        .select('id, profile_id')
+        .order('created_at')
+        .order('id');
+    if (rows.isEmpty) return const [];
+    final profiles = await _client
+        .from('profiles')
+        .select('id, display_name')
+        .inFilter('id', [for (final row in rows) row['profile_id'] as String]);
+    final names = <String, String>{
+      for (final profile in profiles)
+        profile['id'] as String:
+            profile['display_name'] as String? ?? 'Patient',
+    };
+    return [
+      for (final row in rows)
+        (
+          id: row['id'] as String,
+          name: names[row['profile_id'] as String] ?? 'Patient',
+        ),
+    ];
+  }
+
+  @override
   Future<PatientModel> loadPatient(String patientId) async {
     late final Map<String, dynamic> patient;
     try {
