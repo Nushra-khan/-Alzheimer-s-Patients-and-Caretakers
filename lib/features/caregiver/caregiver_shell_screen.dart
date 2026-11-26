@@ -55,23 +55,7 @@ class CaregiverShellScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Memora',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const Expanded(child: _PatientSwitcher()),
             ],
           ),
           actions: [
@@ -195,7 +179,9 @@ class _ConnectPatientViewState extends ConsumerState<_ConnectPatientView> {
       _error = null;
     });
     try {
-      await repository.acceptCareInvitation(code);
+      final patientId = await repository.acceptCareInvitation(code);
+      // Show the patient just connected, even if others are linked too.
+      ref.read(selectedPatientIdProvider.notifier).state = patientId;
       ref.invalidate(careBootstrapProvider);
       // Start live updates for the newly connected patient.
       ref.invalidate(careRealtimeProvider);
@@ -327,6 +313,77 @@ class _LoadErrorView extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// App bar title: "Memora", or a patient picker when the caregiver looks
+/// after more than one patient.
+class _PatientSwitcher extends ConsumerWidget {
+  const _PatientSwitcher();
+
+  static const _titleStyle = TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.w800,
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final patients =
+        ref.watch(accessiblePatientsProvider).valueOrNull ?? const [];
+    if (patients.length < 2) {
+      return const Text(
+        'Memora',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _titleStyle,
+      );
+    }
+    final currentId = ref.watch(patientProvider).id;
+    final current =
+        patients.where((patient) => patient.id == currentId).firstOrNull ??
+        patients.first;
+    return PopupMenuButton<String>(
+      tooltip: 'Switch patient',
+      position: PopupMenuPosition.under,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      onSelected: (id) =>
+          ref.read(selectedPatientIdProvider.notifier).state = id,
+      itemBuilder: (context) => [
+        for (final patient in patients)
+          CheckedPopupMenuItem<String>(
+            value: patient.id,
+            checked: patient.id == current.id,
+            child: Text(patient.name),
+          ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Caring for',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                Text(
+                  current.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _titleStyle,
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.expand_more_rounded),
+        ],
       ),
     );
   }
