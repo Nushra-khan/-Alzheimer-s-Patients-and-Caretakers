@@ -40,6 +40,30 @@ void main() {
     expect(plan.single.body, '10 mg • After food');
   });
 
+  test('a weekday medicine gets one weekly reminder per chosen day', () {
+    final plan = planReminders(
+      medications: [
+        MedicationModel(
+          id: 'med-2',
+          name: 'Vitamin D',
+          dosage: '1 capsule',
+          instructions: '',
+          hour: 8,
+          minute: 0,
+          startsOn: DateTime(2026, 11, 1),
+          weekdays: const [1, 3, 5],
+        ),
+      ],
+      routines: const [],
+      todayDoses: const [],
+      now: now,
+    );
+    expect(plan, hasLength(3));
+    expect(plan.every((reminder) => reminder.repeatsWeekly), isTrue);
+    expect(plan.map((reminder) => reminder.weekday), containsAll([1, 3, 5]));
+    expect(plan.map((reminder) => reminder.id).toSet(), hasLength(3));
+  });
+
   test('routines with a readable time get a daily reminder', () {
     final plan = planReminders(
       medications: const [],

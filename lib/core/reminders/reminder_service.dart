@@ -72,7 +72,9 @@ class ReminderService {
         scheduledDate: _nextTime(reminder, now),
         notificationDetails: _details,
         androidScheduleMode: mode,
-        matchDateTimeComponents: reminder.repeatsDaily
+        matchDateTimeComponents: reminder.repeatsWeekly
+            ? DateTimeComponents.dayOfWeekAndTime
+            : reminder.repeatsDaily
             ? DateTimeComponents.time
             : null,
       );
@@ -107,6 +109,15 @@ class ReminderService {
       reminder.hour!,
       reminder.minute!,
     );
+    final weekday = reminder.weekday;
+    if (weekday != null) {
+      // Move forward to the next matching weekday (today counts if the time
+      // is still ahead).
+      while (next.weekday != weekday || !next.isAfter(now)) {
+        next = next.add(const Duration(days: 1));
+      }
+      return next;
+    }
     if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
     return next;
   }

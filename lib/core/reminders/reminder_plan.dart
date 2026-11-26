@@ -1,12 +1,23 @@
 import '../models/models.dart';
 
-/// One reminder to show on the patient's phone: either every day at a time,
-/// or once at a moment (a follow-up for a dose not yet taken).
+/// One reminder to show on the patient's phone: every day at a time, every
+/// week on one weekday at a time, or once at a moment (a follow-up for a
+/// dose not yet taken).
 class PlannedReminder {
   const PlannedReminder.daily({
     required this.id,
     required this.title,
     required this.body,
+    required int this.hour,
+    required int this.minute,
+  }) : weekday = null,
+       at = null;
+
+  const PlannedReminder.weekly({
+    required this.id,
+    required this.title,
+    required this.body,
+    required int this.weekday,
     required int this.hour,
     required int this.minute,
   }) : at = null;
@@ -16,21 +27,26 @@ class PlannedReminder {
     required this.title,
     required this.body,
     required DateTime this.at,
-  }) : hour = null,
+  }) : weekday = null,
+       hour = null,
        minute = null;
 
   final int id;
   final String title;
   final String body;
+
+  /// ISO weekday (1 = Monday) for weekly reminders.
+  final int? weekday;
   final int? hour;
   final int? minute;
   final DateTime? at;
 
-  bool get repeatsDaily => at == null;
+  bool get repeatsDaily => at == null && weekday == null;
+  bool get repeatsWeekly => weekday != null;
 
   /// Changes whenever anything about the reminder changes, so the phone is
   /// only rescheduled when needed.
-  String get signature => '$id|$title|$body|$hour|$minute|$at';
+  String get signature => '$id|$title|$body|$weekday|$hour|$minute|$at';
 }
 
 /// Follow-up reminder delay after a dose's time, matching the server's
@@ -52,15 +68,32 @@ List<PlannedReminder> planReminders({
       medication.dosage,
       medication.instructions,
     ].where((part) => part.trim().isNotEmpty).join(' • ');
-    plan.add(
-      PlannedReminder.daily(
-        id: stableReminderId('medication:${medication.id}'),
-        title: 'Time for ${medication.name}',
-        body: details.isEmpty ? 'Open Memora to mark it as taken.' : details,
-        hour: medication.hour,
-        minute: medication.minute,
-      ),
-    );
+    final title = 'Time for ${medication.name}';
+    final body = details.isEmpty ? 'Open Memora to mark it as taken.' : details;
+    if (medication.isEveryDay) {
+      plan.add(
+        PlannedReminder.daily(
+          id: stableReminderId('medication:${medication.id}'),
+          title: title,
+          body: body,
+          hour: medication.hour,
+          minute: medication.minute,
+        ),
+      );
+    } else {
+      for (final weekday in medication.weekdays.toSet()) {
+        plan.add(
+          PlannedReminder.weekly(
+            id: stableReminderId('medication:${medication.id}:$weekday'),
+            title: title,
+            body: body,
+            weekday: weekday,
+            hour: medication.hour,
+            minute: medication.minute,
+          ),
+        );
+      }
+    }
   }
   for (final routine in routines) {
     final time = parseClockTime(routine.time);
