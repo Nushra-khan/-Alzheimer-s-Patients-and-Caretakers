@@ -1085,6 +1085,7 @@ class SupabaseCareRepository implements CareRepository {
     'sos' => AlertType.sos,
     'overdue_dose' => AlertType.overdueDose,
     'safe_zone_exit' => AlertType.safeZoneExit,
+    'low_battery' => AlertType.lowBattery,
     _ => AlertType.deviceOffline,
   };
 

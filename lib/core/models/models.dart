@@ -70,7 +70,7 @@ enum AlertSeverity { critical, warning, info }
 
 enum AlertStatus { active, acknowledged, resolved }
 
-enum AlertType { sos, overdueDose, safeZoneExit, deviceOffline }
+enum AlertType { sos, overdueDose, safeZoneExit, deviceOffline, lowBattery }
 
 enum SafeZoneStatus { inside, outside, stale, offline, unknown }
 

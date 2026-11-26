@@ -212,6 +212,11 @@ class _AlertCard extends StatelessWidget {
         iconBgColor = Colors.grey;
         cardBorderColor = Colors.grey;
         break;
+      case AlertType.lowBattery:
+        alertIcon = Icons.battery_alert_rounded;
+        iconBgColor = AppTheme.warningOrange;
+        cardBorderColor = AppTheme.warningOrange;
+        break;
     }
 
     return Container(
