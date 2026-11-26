@@ -43,6 +43,7 @@ class SchedulesScreen extends ConsumerWidget {
                     medication: med,
                     badge: _medicationBadge(med, todayDoses),
                     time: _formatTime(context, med.hour, med.minute),
+                    schedule: _scheduleLabel(context, med),
                     onEdit: () => _showEditMedicationDialog(context, ref, med),
                     onStop: () =>
                         _confirmMedicationDeactivation(context, ref, med),
@@ -360,6 +361,8 @@ class SchedulesScreen extends ConsumerWidget {
       text: medication.instructions,
     );
     var time = TimeOfDay(hour: medication.hour, minute: medication.minute);
+    var weekdays = {...medication.weekdays};
+    var endsOn = medication.endsOn;
     var isSaving = false;
 
     await showDialog<void>(
@@ -388,10 +391,22 @@ class SchedulesScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _TimeField(
-                  label: 'Daily time',
+                  label: 'Time',
                   time: time,
                   enabled: !isSaving,
                   onChanged: (value) => setDialogState(() => time = value),
+                ),
+                const SizedBox(height: 16),
+                _DaysField(
+                  weekdays: weekdays,
+                  enabled: !isSaving,
+                  onChanged: (value) => setDialogState(() => weekdays = value),
+                ),
+                const SizedBox(height: 12),
+                _EndDateField(
+                  endsOn: endsOn,
+                  enabled: !isSaving,
+                  onChanged: (value) => setDialogState(() => endsOn = value),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -433,6 +448,9 @@ class SchedulesScreen extends ConsumerWidget {
                       final timeChanged =
                           time.hour != medication.hour ||
                           time.minute != medication.minute;
+                      final daysChanged =
+                          !_sameDays(weekdays, medication.weekdays) ||
+                          endsOn != medication.endsOn;
                       setDialogState(() => isSaving = true);
                       try {
                         if (detailsChanged) {
@@ -470,6 +488,18 @@ class SchedulesScreen extends ConsumerWidget {
                                 time.hour,
                                 time.minute,
                               );
+                        }
+                        if (daysChanged) {
+                          await ref
+                              .read(medicationsProvider.notifier)
+                              .updateDays(
+                                patientId: patientId,
+                                medicationId: medication.id,
+                                weekdays: weekdays.toList(),
+                                endsOn: endsOn,
+                              );
+                          // Today's dose may have been added or removed.
+                          await refreshCareData(ref);
                         }
                         if (!dialogContext.mounted) return;
                         Navigator.of(dialogContext).pop();
@@ -561,6 +591,8 @@ class SchedulesScreen extends ConsumerWidget {
     final dosageCtrl = TextEditingController();
     final instCtrl = TextEditingController();
     var time = const TimeOfDay(hour: 9, minute: 0);
+    var weekdays = <int>{};
+    DateTime? endsOn;
     var isSaving = false;
 
     await showDialog<void>(
@@ -595,10 +627,22 @@ class SchedulesScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _TimeField(
-                  label: 'Daily time',
+                  label: 'Time',
                   time: time,
                   enabled: !isSaving,
                   onChanged: (value) => setDialogState(() => time = value),
+                ),
+                const SizedBox(height: 16),
+                _DaysField(
+                  weekdays: weekdays,
+                  enabled: !isSaving,
+                  onChanged: (value) => setDialogState(() => weekdays = value),
+                ),
+                const SizedBox(height: 12),
+                _EndDateField(
+                  endsOn: endsOn,
+                  enabled: !isSaving,
+                  onChanged: (value) => setDialogState(() => endsOn = value),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -669,15 +713,32 @@ class SchedulesScreen extends ConsumerWidget {
                                 ),
                               ),
                             );
+                        if (!_isEveryDay(weekdays) || endsOn != null) {
+                          await ref
+                              .read(medicationsProvider.notifier)
+                              .updateDays(
+                                patientId: ref.read(patientProvider).id,
+                                medicationId: saved.medicationId,
+                                weekdays: weekdays.toList(),
+                                endsOn: endsOn,
+                              );
+                          await refreshCareData(ref);
+                        }
                         if (!dialogContext.mounted) return;
                         Navigator.of(dialogContext).pop();
                         final startsToday =
-                            scheduledFor.day == DateTime.now().day;
+                            scheduledFor.day == DateTime.now().day &&
+                            (_isEveryDay(weekdays) ||
+                                weekdays.contains(scheduledFor.weekday));
                         final timeLabel = time.format(context);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              startsToday
+                              !_isEveryDay(weekdays)
+                                  ? '$name added for '
+                                        '${describeWeekdays(weekdays)} at '
+                                        '$timeLabel.'
+                                  : startsToday
                                   ? '$name added. First dose today at '
                                         '$timeLabel.'
                                   : '$timeLabel has passed today, so the '
@@ -729,6 +790,17 @@ class SchedulesScreen extends ConsumerWidget {
 
   String _formatTime(BuildContext context, int hour, int minute) =>
       TimeOfDay(hour: hour, minute: minute).format(context);
+
+  /// "Every day", or "Mon, Wed, Fri", plus "until 5 Dec" when it ends.
+  String _scheduleLabel(BuildContext context, MedicationModel med) {
+    final days = med.isEveryDay
+        ? 'Every day'
+        : describeWeekdays(med.weekdays.toSet());
+    final end = med.endsOn;
+    if (end == null) return days;
+    final until = MaterialLocalizations.of(context).formatShortMonthDay(end);
+    return '$days • until $until';
+  }
 
   /// What to show next to a medication: today's dose status, or when its
   /// first dose is due.
@@ -796,6 +868,184 @@ Color _doseStatusBackground(DoseStatus status) => switch (status) {
   DoseStatus.overdue => AppTheme.alertRedContainer,
   DoseStatus.scheduled => AppTheme.primaryContainer,
 };
+
+const _weekdayShortNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _weekdayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+bool _isEveryDay(Set<int> weekdays) =>
+    weekdays.isEmpty || weekdays.length == 7;
+
+bool _sameDays(Set<int> chosen, List<int> saved) {
+  if (_isEveryDay(chosen) && (saved.isEmpty || saved.toSet().length == 7)) {
+    return true;
+  }
+  final savedSet = saved.toSet();
+  return chosen.length == savedSet.length && chosen.containsAll(savedSet);
+}
+
+/// "Weekdays", "Weekends" or a list like "Mon, Wed, Fri".
+String describeWeekdays(Set<int> weekdays) {
+  if (_isEveryDay(weekdays)) return 'every day';
+  final sorted = weekdays.toList()..sort();
+  if (sorted.join() == '12345') return 'Weekdays';
+  if (sorted.join() == '67') return 'Weekends';
+  return sorted.map((day) => _weekdayShortNames[day - 1]).join(', ');
+}
+
+/// Seven day chips. Nothing selected means every day.
+class _DaysField extends StatelessWidget {
+  const _DaysField({
+    required this.weekdays,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final Set<int> weekdays;
+  final bool enabled;
+  final ValueChanged<Set<int>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final everyDay = _isEveryDay(weekdays);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          everyDay ? 'Days: every day' : 'Days: ${describeWeekdays(weekdays)}',
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (var day = 1; day <= 7; day++)
+              Semantics(
+                button: true,
+                selected: !everyDay && weekdays.contains(day),
+                label: _weekdayShortNames[day - 1],
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: !enabled
+                      ? null
+                      : () {
+                          final next = {...weekdays};
+                          if (!next.remove(day)) next.add(day);
+                          onChanged(next.length == 7 ? <int>{} : next);
+                        },
+                  child: ExcludeSemantics(
+                    child: _DayChip(
+                      letter: _weekdayLetters[day - 1],
+                      selected: everyDay || weekdays.contains(day),
+                      muted: everyDay,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _DayChip extends StatelessWidget {
+  const _DayChip({
+    required this.letter,
+    required this.selected,
+    required this.muted,
+  });
+
+  final String letter;
+  final bool selected;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final filled = selected && !muted;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: filled
+            ? AppTheme.primaryColor
+            : selected
+            ? AppTheme.primaryContainer
+            : Colors.transparent,
+        border: Border.all(
+          color: filled ? AppTheme.primaryColor : AppTheme.outlineColor,
+        ),
+      ),
+      child: Text(
+        letter,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+          color: filled ? Colors.white : AppTheme.onPrimaryContainer,
+        ),
+      ),
+    );
+  }
+}
+
+/// Optional last day of a course of medicine.
+class _EndDateField extends StatelessWidget {
+  const _EndDateField({
+    required this.endsOn,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final DateTime? endsOn;
+  final bool enabled;
+  final ValueChanged<DateTime?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final end = endsOn;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: !enabled
+          ? null
+          : () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: end != null && !end.isBefore(today) ? end : today,
+                firstDate: today,
+                lastDate: today.add(const Duration(days: 730)),
+                helpText: 'Last day to take it',
+              );
+              if (picked != null) onChanged(picked);
+            },
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'Ends on',
+          enabled: enabled,
+          suffixIcon: end == null
+              ? const Icon(Icons.event_rounded)
+              : IconButton(
+                  tooltip: 'No end date',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: enabled ? () => onChanged(null) : null,
+                ),
+        ),
+        child: Text(
+          end == null
+              ? 'No end date'
+              : MaterialLocalizations.of(context).formatMediumDate(end),
+        ),
+      ),
+    );
+  }
+}
 
 class _Badge {
   const _Badge(this.label, this.color, this.background);
@@ -1007,6 +1257,7 @@ class _MedicationTile extends StatelessWidget {
     required this.medication,
     required this.badge,
     required this.time,
+    required this.schedule,
     required this.onEdit,
     required this.onStop,
   });
@@ -1014,6 +1265,7 @@ class _MedicationTile extends StatelessWidget {
   final MedicationModel medication;
   final _Badge badge;
   final String time;
+  final String schedule;
   final VoidCallback onEdit;
   final VoidCallback onStop;
 
@@ -1083,6 +1335,29 @@ class _MedicationTile extends StatelessWidget {
                           letterSpacing: -0.2,
                           color: AppTheme.textPrimary,
                         ),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.event_repeat_rounded,
+                            size: 14,
+                            color: AppTheme.primaryColor,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              schedule,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.primaryColor,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 3),
                       Text(
