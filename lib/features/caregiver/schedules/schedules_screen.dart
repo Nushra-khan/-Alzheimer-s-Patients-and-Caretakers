@@ -31,6 +31,7 @@ class SchedulesScreen extends ConsumerWidget {
                 todayDoses: todayDoses,
                 onAdd: () => _showAddMedicationDialog(context, ref),
               ),
+              const _WeekHistory(),
               const SizedBox(height: 18),
               if (medications.isEmpty)
                 _EmptyMedications(
@@ -1227,6 +1228,135 @@ class _EmptyMedications extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The last 7 days at a glance: one dot per day, coloured by how many of
+/// that day's doses were taken.
+class _WeekHistory extends ConsumerWidget {
+  const _WeekHistory();
+
+  static const _dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final days = ref.watch(doseHistoryProvider).valueOrNull ?? const [];
+    final recorded = days.fold<int>(
+      0,
+      (sum, day) => sum + day.taken + day.skipped + day.missed,
+    );
+    if (days.isEmpty || days.every((day) => day.total == 0)) {
+      return const SizedBox.shrink();
+    }
+    final taken = days.fold<int>(0, (sum, day) => sum + day.taken);
+    final percent = recorded == 0 ? null : (taken * 100 / recorded).round();
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceLight,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.outlineColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Last 7 days',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+              if (percent != null)
+                Text(
+                  '$percent% taken',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: percent >= 80
+                        ? AppTheme.successGreen
+                        : percent >= 50
+                        ? AppTheme.warningOrange
+                        : AppTheme.alertRed,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final day in days)
+                Tooltip(
+                  message: day.total == 0
+                      ? 'No doses'
+                      : '${day.taken} of ${day.total} taken',
+                  child: Column(
+                    children: [
+                      _DayDot(day: day),
+                      const SizedBox(height: 6),
+                      Text(
+                        _dayLetters[day.date.weekday - 1],
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayDot extends StatelessWidget {
+  const _DayDot({required this.day});
+
+  final DayAdherence day;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color;
+    final IconData? icon;
+    if (day.total == 0) {
+      color = AppTheme.outlineColor;
+      icon = null;
+    } else if (day.missed > 0) {
+      color = AppTheme.alertRed;
+      icon = Icons.close_rounded;
+    } else if (day.taken == day.total) {
+      color = AppTheme.successGreen;
+      icon = Icons.check_rounded;
+    } else if (day.pending > 0) {
+      color = AppTheme.primaryColor;
+      icon = null;
+    } else {
+      color = AppTheme.warningOrange;
+      icon = Icons.remove_rounded;
+    }
+    final filled = day.total > 0 && day.pending == 0;
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: filled ? color : Colors.transparent,
+        shape: BoxShape.circle,
+        border: Border.all(color: color, width: 2),
+      ),
+      child: icon == null ? null : Icon(icon, size: 18, color: Colors.white),
     );
   }
 }
