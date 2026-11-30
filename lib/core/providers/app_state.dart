@@ -1130,7 +1130,7 @@ class SafeZoneNotifier extends StateNotifier<SafeZoneModel> {
         useDemoData
             ? SafeZoneModel(
                 id: 'sz-1',
-                name: 'Home Safe Radius (Vasant Vihar)',
+                name: 'Home (Vasant Vihar)',
                 radiusMeters: 300,
                 centerLatitude: 28.5562,
                 centerLongitude: 77.1610,

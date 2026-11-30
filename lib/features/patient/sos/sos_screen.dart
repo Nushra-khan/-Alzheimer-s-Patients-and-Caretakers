@@ -446,61 +446,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                       ),
                     ],
                   ),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    leading: const CircleAvatar(
-                      backgroundColor: AppTheme.primaryContainer,
-                      radius: 24,
-                      child: Icon(
-                        Icons.phone_rounded,
-                        color: AppTheme.primaryColor,
-                      ),
-                    ),
-                    title: Text(
-                      contact.name,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${contact.relationship} • ${contact.phone}',
-                    ),
-                    trailing: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.successGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        minimumSize: const Size(76, 44),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () async {
-                        final phone = contact.phone.replaceAll(' ', '');
-                        final opened = await launchUrl(
-                          Uri(scheme: 'tel', path: phone),
-                          mode: LaunchMode.externalApplication,
-                        );
-                        if (!opened && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Unable to call')),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.call, size: 18),
-                      label: const Text(
-                        'CALL',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
+                  child: _CallContactTile(contact: contact),
                 ),
               ),
             ],
@@ -512,6 +458,76 @@ class _SosScreenState extends ConsumerState<SosScreen> {
 
   String _formatTimestamp(DateTime dt) {
     return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+/// An emergency contact with a call button. With large text the button moves
+/// below, so names and phone numbers are not split in the middle.
+class _CallContactTile extends StatelessWidget {
+  const _CallContactTile({required this.contact});
+
+  final EmergencyContact contact;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = usesLargeText(context);
+    final name = Text(
+      contact.name,
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+    );
+    final details = Text('${contact.relationship}\n${contact.phone}');
+    final callButton = ElevatedButton.icon(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppTheme.successGreen,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        minimumSize: Size(76, large ? 56 : 44),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      onPressed: () => _call(context),
+      icon: const Icon(Icons.call, size: 18),
+      label: const Text('CALL', style: TextStyle(fontWeight: FontWeight.bold)),
+    );
+
+    if (large) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            name,
+            const SizedBox(height: 4),
+            details,
+            const SizedBox(height: 12),
+            callButton,
+          ],
+        ),
+      );
+    }
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      leading: const CircleAvatar(
+        backgroundColor: AppTheme.primaryContainer,
+        radius: 24,
+        child: Icon(Icons.phone_rounded, color: AppTheme.primaryColor),
+      ),
+      title: name,
+      subtitle: details,
+      trailing: callButton,
+    );
+  }
+
+  Future<void> _call(BuildContext context) async {
+    final phone = contact.phone.replaceAll(' ', '');
+    final opened = await launchUrl(
+      Uri(scheme: 'tel', path: phone),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Unable to call')));
+    }
   }
 }
 

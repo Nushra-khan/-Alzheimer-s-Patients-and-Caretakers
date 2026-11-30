@@ -268,9 +268,7 @@ class _TodayHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final done = doses
-        .where((d) => d.isReportedTaken || d.isSkipped)
-        .length;
+    final done = doses.where((d) => d.isReportedTaken || d.isSkipped).length;
     final taken = doses.where((d) => d.isReportedTaken).length;
     final pending = [...doses.where((d) => d.isPending)]
       ..sort((a, b) => a.scheduledFor.compareTo(b.scheduledFor));
@@ -287,9 +285,71 @@ class _TodayHeader extends StatelessWidget {
       detail = '$taken of ${doses.length} medicines taken';
     } else {
       headline = 'Next: ${next.medicineName}';
-      detail = 'at ${TimeOfDay.fromDateTime(next.scheduledFor).format(context)}'
+      detail =
+          'at ${TimeOfDay.fromDateTime(next.scheduledFor).format(context)}'
           ' • ${pending.length} left today';
     }
+
+    final large = usesLargeText(context);
+    final ring = SizedBox(
+      width: 68,
+      height: 68,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox.expand(
+            child: CircularProgressIndicator(
+              value: progress,
+              strokeWidth: 7,
+              strokeCap: StrokeCap.round,
+              backgroundColor: AppTheme.primaryContainer,
+              color: next == null && doses.isNotEmpty
+                  ? AppTheme.successGreen
+                  : AppTheme.primaryColor,
+            ),
+          ),
+          next == null && doses.isNotEmpty
+              ? const Icon(
+                  Icons.check_rounded,
+                  color: AppTheme.successGreen,
+                  size: 30,
+                )
+              : Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '$done/${doses.length}',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+        ],
+      ),
+    );
+    // Never shorten the medicine name: it must always be readable in full.
+    final summary = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          headline,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          detail,
+          style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+        ),
+      ],
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -328,70 +388,18 @@ class _TodayHeader extends StatelessWidget {
               ),
             ],
           ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 68,
-                height: 68,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: 7,
-                        strokeCap: StrokeCap.round,
-                        backgroundColor: AppTheme.primaryContainer,
-                        color: next == null && doses.isNotEmpty
-                            ? AppTheme.successGreen
-                            : AppTheme.primaryColor,
-                      ),
-                    ),
-                    next == null && doses.isNotEmpty
-                        ? const Icon(
-                            Icons.check_rounded,
-                            color: AppTheme.successGreen,
-                            size: 30,
-                          )
-                        : Text(
-                            '$done/${doses.length}',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 18),
-              Expanded(
-                child: Column(
+          child: large
+              ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [ring, const SizedBox(height: 14), summary],
+                )
+              : Row(
                   children: [
-                    Text(
-                      headline,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
+                    ring,
+                    const SizedBox(width: 18),
+                    Expanded(child: summary),
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
       ],
     );
@@ -406,11 +414,14 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Text(
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 12,
+        children: [
+          Text(
             title,
             style: const TextStyle(
               fontSize: 21,
@@ -419,17 +430,17 @@ class _SectionTitle extends StatelessWidget {
               color: AppTheme.textPrimary,
             ),
           ),
-        ),
-        if (trailing != null)
-          Text(
-            trailing!,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSecondary,
+          if (trailing != null)
+            Text(
+              trailing!,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textSecondary,
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -534,8 +545,121 @@ class _MedicationCard extends StatelessWidget {
       _DoseState.skipped => AppTheme.textSecondary,
       _DoseState.late => AppTheme.alertRed,
       _DoseState.dueNow => AppTheme.warningOrange,
-      _DoseState.upcoming => AppTheme.primaryColor,
+      _DoseState.upcoming => AppTheme.primaryDark,
     };
+
+    final large = usesLargeText(context);
+    final timeBox = Container(
+      constraints: const BoxConstraints(minWidth: 64),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          // The time must never be split across two lines.
+          Text(
+            clock,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: accent,
+              letterSpacing: -0.3,
+            ),
+          ),
+          if (period.isNotEmpty)
+            Text(
+              period,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
+            ),
+        ],
+      ),
+    );
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                medication.medicineName,
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
+                  color: recorded
+                      ? AppTheme.textSecondary
+                      : AppTheme.textPrimary,
+                ),
+              ),
+            ),
+            if (!large) _StateChip(state: state),
+          ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          medication.dosage,
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSecondary,
+          ),
+        ),
+        if (medication.instructions.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.restaurant_menu_rounded,
+                  size: 15,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  medication.instructions,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.35,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+    final skipButton = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(96, 52),
+        foregroundColor: AppTheme.textSecondary,
+      ),
+      onPressed: onSkip,
+      child: const Text('Skip'),
+    );
+    final takenButton = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 52),
+        backgroundColor: state == _DoseState.late
+            ? AppTheme.alertRed
+            : AppTheme.primaryColor,
+      ),
+      onPressed: onMarkTaken,
+      icon: const Icon(Icons.check_rounded),
+      label: const Text('Mark as taken'),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -569,103 +693,30 @@ class _MedicationCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 64,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.09),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          clock,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: accent,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        if (period.isNotEmpty)
-                          Text(
-                            period,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: accent.withValues(alpha: 0.8),
-                            ),
-                          ),
-                      ],
-                    ),
+              if (large) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    runSpacing: 8,
+                    children: [
+                      timeBox,
+                      _StateChip(state: state),
+                    ],
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                medication.medicineName,
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
-                                  color: recorded
-                                      ? AppTheme.textSecondary
-                                      : AppTheme.textPrimary,
-                                ),
-                              ),
-                            ),
-                            _StateChip(state: state),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          medication.dosage,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                        if (medication.instructions.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.only(top: 1),
-                                child: Icon(
-                                  Icons.restaurant_menu_rounded,
-                                  size: 15,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  medication.instructions,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    height: 1.35,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 12),
+                details,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    timeBox,
+                    const SizedBox(width: 14),
+                    Expanded(child: details),
+                  ],
+                ),
               const SizedBox(height: 14),
               if (recorded)
                 Row(
@@ -700,31 +751,16 @@ class _MedicationCard extends StatelessWidget {
                     ),
                   ],
                 )
-              else
+              else if (large) ...[
+                SizedBox(width: double.infinity, child: takenButton),
+                const SizedBox(height: 10),
+                SizedBox(width: double.infinity, child: skipButton),
+              ] else
                 Row(
                   children: [
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(96, 52),
-                        foregroundColor: AppTheme.textSecondary,
-                      ),
-                      onPressed: onSkip,
-                      child: const Text('Skip'),
-                    ),
+                    skipButton,
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 52),
-                          backgroundColor: state == _DoseState.late
-                              ? AppTheme.alertRed
-                              : AppTheme.primaryColor,
-                        ),
-                        onPressed: onMarkTaken,
-                        icon: const Icon(Icons.check_rounded),
-                        label: const Text('Mark as taken'),
-                      ),
-                    ),
+                    Expanded(child: takenButton),
                   ],
                 ),
             ],
@@ -780,7 +816,7 @@ class _StateChip extends StatelessWidget {
       child: Text(
         style.$1,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: 14,
           fontWeight: FontWeight.w700,
           color: style.$2,
         ),
@@ -833,18 +869,18 @@ class _RoutineCard extends StatelessWidget {
             fontSize: 17,
             fontWeight: FontWeight.bold,
             decoration: isCompleted ? TextDecoration.lineThrough : null,
-            color: isCompleted ? Colors.grey : AppTheme.textPrimary,
+            color: isCompleted ? AppTheme.textSecondary : AppTheme.textPrimary,
           ),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(routine.subtitle, style: const TextStyle(fontSize: 13)),
+            Text(routine.subtitle, style: const TextStyle(fontSize: 14)),
             const SizedBox(height: 2),
             Text(
               routine.time,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.primaryColor,
               ),

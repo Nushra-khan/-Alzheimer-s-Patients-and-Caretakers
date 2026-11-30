@@ -56,47 +56,34 @@ class PatientSettingsScreen extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          Row(
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 6,
                             children: [
-                              Icon(
-                                Icons.battery_charging_full_rounded,
-                                size: 18,
-                                color: patient.batteryLevel == null
+                              _DeviceFact(
+                                icon: Icons.battery_charging_full_rounded,
+                                iconColor: patient.batteryLevel == null
                                     ? AppTheme.textSecondary
                                     : patient.batteryLevel! > 20
                                     ? AppTheme.successGreen
                                     : AppTheme.alertRed,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                patient.batteryLevel == null
+                                label: patient.batteryLevel == null
                                     ? 'Battery unavailable'
                                     : '${patient.batteryLevel}% Battery',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
                               ),
-                              const SizedBox(width: 12),
-                              Icon(
-                                patient.isDeviceOnline
+                              _DeviceFact(
+                                icon: patient.isDeviceOnline
                                     ? Icons.wifi_rounded
                                     : Icons.wifi_off_rounded,
-                                size: 18,
-                                color: patient.isDeviceOnline
+                                iconColor: patient.isDeviceOnline
                                     ? AppTheme.successGreen
                                     : AppTheme.alertRed,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                patient.isDeviceOnline ? 'Online' : 'Offline',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: patient.isDeviceOnline
-                                      ? AppTheme.successGreen
-                                      : AppTheme.alertRed,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                                label: patient.isDeviceOnline
+                                    ? 'Online'
+                                    : 'Offline',
+                                labelColor: patient.isDeviceOnline
+                                    ? AppTheme.successGreen
+                                    : AppTheme.alertRed,
                               ),
                             ],
                           ),
@@ -246,12 +233,13 @@ class PatientSettingsScreen extends ConsumerWidget {
                         cg.name,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      subtitle: Text(cg.relationship),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text(cg.relationship),
                           if (cg.isPrimary)
                             Container(
+                              margin: const EdgeInsets.only(top: 6),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                                 vertical: 4,
@@ -263,25 +251,25 @@ class PatientSettingsScreen extends ConsumerWidget {
                               child: const Text(
                                 'PRIMARY',
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: AppTheme.primaryColor,
+                                  color: AppTheme.primaryDark,
                                 ),
                               ),
                             ),
-                          IconButton(
-                            tooltip: 'Remove ${cg.name}',
-                            color: AppTheme.alertRed,
-                            onPressed: () => _confirmCaregiverRemoval(
-                              context,
-                              ref,
-                              patientId: patient.id,
-                              caregiverId: cg.id,
-                              caregiverName: cg.name,
-                            ),
-                            icon: const Icon(Icons.person_remove_outlined),
-                          ),
                         ],
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Remove ${cg.name}',
+                        color: AppTheme.alertRed,
+                        onPressed: () => _confirmCaregiverRemoval(
+                          context,
+                          ref,
+                          patientId: patient.id,
+                          caregiverId: cg.id,
+                          caregiverName: cg.name,
+                        ),
+                        icon: const Icon(Icons.person_remove_outlined),
                       ),
                     ),
                   ),
@@ -408,5 +396,40 @@ class PatientSettingsScreen extends ConsumerWidget {
         ),
       );
     }
+  }
+}
+
+class _DeviceFact extends StatelessWidget {
+  const _DeviceFact({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    this.labelColor,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final Color? labelColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: iconColor),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: labelColor,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }

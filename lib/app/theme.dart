@@ -10,14 +10,14 @@ class AppTheme {
   static const Color secondaryContainer = Color(0xFFF1E8F5);
   static const Color accentOrange = Color(0xFFF28C3A);
 
-  static const Color alertRed = Color(0xFFC93745);
+  static const Color alertRed = Color(0xFFB92A38);
   static const Color alertRedContainer = Color(0xFFFFE1E4);
   static const Color onAlertRedContainer = Color(0xFF650014);
 
-  static const Color successGreen = Color(0xFF287A52);
+  static const Color successGreen = Color(0xFF20704A);
   static const Color successGreenContainer = Color(0xFFD9F4E5);
 
-  static const Color warningOrange = Color(0xFFB85D12);
+  static const Color warningOrange = Color(0xFF9A4A08);
   static const Color warningOrangeContainer = Color(0xFFFFE8D3);
 
   static const Color backgroundLight = Color(0xFFF8F7FC);
@@ -195,3 +195,8 @@ class AppTheme {
 
   const AppTheme._();
 }
+
+/// True when the phone's text size is noticeably larger than normal. Rows
+/// that only fit at normal size stack vertically instead.
+bool usesLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16) >= 18.4;
