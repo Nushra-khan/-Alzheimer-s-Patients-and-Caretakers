@@ -155,9 +155,7 @@ class _PatientProfileScreenState extends ConsumerState<PatientProfileScreen> {
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       appBar: AppBar(
-        title: Text(
-          widget.caregiverView ? "Patient's profile" : 'My profile',
-        ),
+        title: Text(widget.caregiverView ? "Patient's profile" : 'My profile'),
         actions: [
           if (details != null && !_editing)
             TextButton.icon(
@@ -168,9 +166,7 @@ class _PatientProfileScreenState extends ConsumerState<PatientProfileScreen> {
         ],
       ),
       body: details == null
-          ? _NotLoaded(
-              onRetry: () => ref.invalidate(careBootstrapProvider),
-            )
+          ? _NotLoaded(onRetry: () => ref.invalidate(careBootstrapProvider))
           : _editing
           ? _buildForm()
           : _buildView(details),

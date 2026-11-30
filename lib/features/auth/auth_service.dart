@@ -290,9 +290,7 @@ class AuthService {
       // the account is gone.
       debugPrint('Photo cleanup before deletion failed: $error');
     }
-    final role = await _withTimeout(
-      _client.rpc<String>('delete_my_account'),
-    );
+    final role = await _withTimeout(_client.rpc<String>('delete_my_account'));
     await signOut();
     return role;
   }
