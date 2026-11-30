@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../app/app_chrome.dart';
 import '../../../app/theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/app_state.dart';
+import '../location_disclosure.dart';
 import '../../auth/auth_service.dart';
 
 class TodayScreen extends ConsumerWidget {
@@ -23,17 +25,16 @@ class TodayScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: () => _refresh(context, ref),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 20.0,
-              vertical: 16.0,
-            ),
+            padding: tabContentPadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const LocationSharingPausedCard(),
                 _TodayHeader(doses: medications),
                 const SizedBox(height: 28),
                 _SectionTitle(

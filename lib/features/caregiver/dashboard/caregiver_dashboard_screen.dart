@@ -1,439 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../app/app_chrome.dart';
 import '../../../app/theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/app_state.dart';
 import '../../profile/profile_avatar.dart';
 
+/// Caregiver Home. Answers two questions at a glance: where things stand with
+/// the patient, and what needs doing. Full details live in the other tabs.
 class CaregiverDashboardScreen extends ConsumerWidget {
   const CaregiverDashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final patient = ref.watch(patientProvider);
-    final caregiver = ref.watch(currentCaregiverProvider);
-    final safeZone = ref.watch(safeZoneProvider);
-    final medications = ref.watch(doseInstancesProvider);
-    final alerts = ref.watch(alertsProvider);
-
-    final activeAlerts = alerts
-        .where((a) => a.status == AlertStatus.active)
-        .toList();
-    final pendingMeds = medications.where((m) => m.isPending).toList();
-    final hasSafeZone = safeZone.id.isNotEmpty;
-    final locationStatus = _locationStatus(
+    final status = _PatientStatus.of(
       patient: patient,
-      safeZone: safeZone,
-      hasSafeZone: hasSafeZone,
+      safeZone: ref.watch(safeZoneProvider),
+      loadFailed: ref.watch(locationLoadFailedProvider),
     );
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: () => _refresh(context, ref),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 20.0,
-              vertical: 16.0,
-            ),
+            padding: tabContentPadding(context),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Active Critical Warning Banners (If any active alerts)
-                if (activeAlerts.isNotEmpty) ...[
-                  ...activeAlerts.map(
-                    (alert) => Container(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: alert.severity == AlertSeverity.critical
-                            ? AppTheme.alertRedContainer
-                            : AppTheme.warningOrangeContainer,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: alert.severity == AlertSeverity.critical
-                              ? AppTheme.alertRed
-                              : AppTheme.warningOrange,
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                alert.severity == AlertSeverity.critical
-                                    ? Icons.warning_rounded
-                                    : Icons.info_rounded,
-                                color: alert.severity == AlertSeverity.critical
-                                    ? AppTheme.alertRed
-                                    : AppTheme.warningOrange,
-                                size: 28,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  alert.title,
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                    color:
-                                        alert.severity == AlertSeverity.critical
-                                        ? AppTheme.onAlertRedContainer
-                                        : Colors.brown.shade900,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            alert.description,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: Colors.black87,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.alertRed,
-                                  foregroundColor: Colors.white,
-                                  minimumSize: const Size(130, 42),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                onPressed: () async {
-                                  try {
-                                    await ref
-                                        .read(alertsProvider.notifier)
-                                        .acknowledgeAlert(
-                                          alert.id,
-                                          caregiver.name,
-                                        );
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Alert acknowledged'),
-                                      ),
-                                    );
-                                  } catch (_) {
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Unable to update'),
-                                      ),
-                                    );
-                                  }
-                                },
-                                icon: const Icon(
-                                  Icons.check_circle_outline,
-                                  size: 18,
-                                ),
-                                label: const Text(
-                                  'Acknowledge',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-
-                // Patient Overview Hero Card
-                Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  elevation: 2,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            ProfileAvatar(
-                              name: patient.name,
-                              photoUrl: patient.photoUrl,
-                              radius: 30,
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    patient.name,
-                                    style: const TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Age ${patient.age}',
-                                    style: const TextStyle(
-                                      color: AppTheme.textSecondary,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _OnlinePill(isOnline: patient.isDeviceOnline),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        const Divider(height: 1),
-                        const SizedBox(height: 16),
-
-                        // Status metrics: side by side, or one per line when
-                        // the text is large.
-                        _StatusMetrics(
-                          tiles: [
-                            _StatusMetricTile(
-                              icon: Icons.battery_charging_full_rounded,
-                              title: 'Battery',
-                              value: patient.batteryLevel == null
-                                  ? 'Unavailable'
-                                  : '${patient.batteryLevel}%',
-                              color: patient.batteryLevel == null
-                                  ? AppTheme.textSecondary
-                                  : patient.batteryLevel! > 20
-                                  ? AppTheme.successGreen
-                                  : AppTheme.alertRed,
-                            ),
-                            _StatusMetricTile(
-                              icon: Icons.sync_rounded,
-                              title: 'Last Sync',
-                              value: patient.lastSyncTime == null
-                                  ? 'Never'
-                                  : _formatTimeAgo(patient.lastSyncTime!),
-                              color: AppTheme.primaryColor,
-                            ),
-                            _StatusMetricTile(
-                              icon: Icons.location_on_rounded,
-                              title: 'Safe Zone',
-                              value: locationStatus.shortLabel,
-                              color: locationStatus.color,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Location Summary Preview Card
-                const Text(
-                  'Location',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  elevation: 2,
-                  child: Padding(
-                    padding: const EdgeInsets.all(18.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: locationStatus.containerColor,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                locationStatus.icon,
-                                color: locationStatus.color,
-                                size: 26,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    locationStatus.title,
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      color: locationStatus.color,
-                                    ),
-                                  ),
-                                  Text(
-                                    locationStatus.subtitle,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(double.infinity, 48),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: () => context.go('/caregiver/location'),
-                          icon: const Icon(Icons.map_rounded),
-                          label: const Text(
-                            'Open map',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Dose Compliance Today
-                // Full width keeps Manage on the right when both fit.
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    children: [
-                      const Text(
-                        'Medications',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => context.go('/caregiver/schedules'),
-                        child: const Text('Manage'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  elevation: 2,
-                  child: Padding(
-                    padding: const EdgeInsets.all(18.0),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '${medications.length - pendingMeds.length} of ${medications.length} taken',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              '${((medications.length - pendingMeds.length) / (medications.isEmpty ? 1 : medications.length) * 100).toInt()}%',
-                              style: const TextStyle(
-                                color: AppTheme.primaryColor,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: medications.isEmpty
-                                ? 0
-                                : (medications.length - pendingMeds.length) /
-                                      medications.length,
-                            backgroundColor: Colors.grey.shade200,
-                            color: AppTheme.primaryColor,
-                            minHeight: 8,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        ...medications.map(
-                          (med) => ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              _doseStatusIcon(med.status),
-                              color: _doseStatusColor(med.status),
-                              size: 24,
-                            ),
-                            title: Text(
-                              med.medicineName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                              ),
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${med.dosage} • ${TimeOfDay.fromDateTime(med.scheduledFor).format(context)}',
-                                ),
-                                if (usesLargeText(context)) ...[
-                                  const SizedBox(height: 6),
-                                  _DoseBadge(status: med.status),
-                                ],
-                              ],
-                            ),
-                            trailing: usesLargeText(context)
-                                ? null
-                                : _DoseBadge(status: med.status),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 28),
+                const _UrgentAlerts(),
+                _StatusPanel(patient: patient, status: status),
+                const SizedBox(height: 16),
+                _MedicinesToday(doses: ref.watch(doseInstancesProvider)),
               ],
             ),
           ),
@@ -452,264 +55,514 @@ class CaregiverDashboardScreen extends ConsumerWidget {
       );
     }
   }
+}
 
-  _DashboardLocationStatus _locationStatus({
+String _timeAgo(DateTime time) {
+  final diff = DateTime.now().difference(time);
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+  if (diff.inHours < 24) return '${diff.inHours} hr ago';
+  return diff.inDays == 1 ? '1 day ago' : '${diff.inDays} days ago';
+}
+
+// ---------- Alerts ----------
+
+/// Shows every critical alert in full. Without one, shows only the newest
+/// alert. Any others are one tap away on the Alerts tab.
+class _UrgentAlerts extends ConsumerWidget {
+  const _UrgentAlerts();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    bool isCritical(AlertModel alert) =>
+        alert.severity == AlertSeverity.critical || alert.type == AlertType.sos;
+    final active =
+        ref
+            .watch(alertsProvider)
+            .where((alert) => alert.status == AlertStatus.active)
+            .toList()
+          ..sort((a, b) {
+            // SOS comes first, then the newest.
+            final aSos = a.type == AlertType.sos;
+            final bSos = b.type == AlertType.sos;
+            if (aSos != bSos) return aSos ? -1 : 1;
+            return b.timestamp.compareTo(a.timestamp);
+          });
+    if (active.isEmpty) return const SizedBox.shrink();
+
+    final critical = active.where(isCritical).toList();
+    final shown = critical.isNotEmpty ? critical : [active.first];
+    final more = active.length - shown.length;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, alert) in shown.indexed) ...[
+            if (index > 0) const SizedBox(height: 12),
+            _AlertBanner(alert: alert, critical: isCritical(alert)),
+          ],
+          if (more > 0)
+            TextButton(
+              onPressed: () => context.go('/caregiver/alerts'),
+              child: Text(
+                more == 1 ? 'See 1 more alert' : 'See $more more alerts',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AlertBanner extends ConsumerWidget {
+  const _AlertBanner({required this.alert, required this.critical});
+
+  final AlertModel alert;
+  final bool critical;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = critical ? Colors.white : AppTheme.textPrimary;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: critical ? AppTheme.alertRed : AppTheme.surfaceLight,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            alert.title,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.4,
+              color: text,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(alert.description, style: TextStyle(fontSize: 15, color: text)),
+          const SizedBox(height: 4),
+          Text(
+            _timeAgo(alert.timestamp),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: critical ? Colors.white : AppTheme.warningOrange,
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: critical ? Colors.white : AppTheme.warningOrange,
+              foregroundColor: critical ? AppTheme.alertRed : Colors.white,
+            ),
+            onPressed: () => _acknowledge(context, ref),
+            child: const Text('Acknowledge'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _acknowledge(BuildContext context, WidgetRef ref) async {
+    // The banner disappears once acknowledged, so find this first.
+    final messenger = ScaffoldMessenger.of(context);
+    final caregiverName = ref.read(currentCaregiverProvider).name;
+    try {
+      await ref
+          .read(alertsProvider.notifier)
+          .acknowledgeAlert(alert.id, caregiverName);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Alert acknowledged')),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Could not acknowledge the alert. Try again.'),
+        ),
+      );
+    }
+  }
+}
+
+// ---------- Patient status ----------
+
+/// The one thing to know about the patient's location right now.
+class _PatientStatus {
+  const _PatientStatus({
+    required this.headline,
+    required this.detail,
+    required this.color,
+    this.action = 'Open map',
+  });
+
+  final String headline;
+  final String detail;
+
+  /// The whole panel's color. The words always say the same thing.
+  final Color color;
+  final String action;
+
+  factory _PatientStatus.of({
     required PatientModel patient,
     required SafeZoneModel safeZone,
-    required bool hasSafeZone,
+    required bool loadFailed,
   }) {
-    if (!patient.locationSharingEnabled) {
-      return const _DashboardLocationStatus(
-        shortLabel: 'SHARING OFF',
-        title: 'Location sharing is off',
-        subtitle: 'The patient must enable sharing to update location.',
-        icon: Icons.location_disabled_rounded,
-        color: AppTheme.textSecondary,
-        containerColor: Color(0xFFF0F0F0),
-      );
-    }
-    if (!patient.isDeviceOnline || patient.lastSyncTime == null) {
-      return const _DashboardLocationStatus(
-        shortLabel: 'UNKNOWN',
-        title: 'Location status unavailable',
-        subtitle: 'The patient device is offline or has not synced.',
-        icon: Icons.location_searching_rounded,
-        color: AppTheme.textSecondary,
-        containerColor: Color(0xFFF0F0F0),
-      );
-    }
-    if (!hasSafeZone) {
-      return const _DashboardLocationStatus(
-        shortLabel: 'NOT SET',
-        title: 'Safe zone not configured',
-        subtitle: 'Create a safe zone before monitoring its boundary.',
-        icon: Icons.add_location_alt_outlined,
+    if (loadFailed) {
+      return const _PatientStatus(
+        headline: "Couldn't load location",
+        detail: 'Pull down to try again.',
         color: AppTheme.warningOrange,
-        containerColor: AppTheme.warningOrangeContainer,
+      );
+    }
+    if (!patient.locationSharingEnabled) {
+      return const _PatientStatus(
+        headline: 'Location sharing is off',
+        detail: "Turn on Share location in Settings on the patient's phone.",
+        color: AppTheme.plum,
+      );
+    }
+    if (patient.lastSyncTime == null) {
+      return const _PatientStatus(
+        headline: 'No location updates yet',
+        detail: "Check that the patient's phone is on and can use location.",
+        color: AppTheme.plum,
+      );
+    }
+    if (!patient.isDeviceOnline) {
+      return const _PatientStatus(
+        headline: 'Phone is offline',
+        detail: "We don't know where the patient is now.",
+        color: AppTheme.plum,
+      );
+    }
+    if (safeZone.id.isEmpty) {
+      return const _PatientStatus(
+        headline: 'No safe zone yet',
+        detail: 'Set one to get an alert when the patient leaves it.',
+        color: AppTheme.warningOrange,
+        action: 'Set up safe zone',
       );
     }
     // A new or moved zone has no inside/outside reading until the patient's
     // phone sends its next location.
     if (patient.safeZoneStatus == SafeZoneStatus.unknown) {
-      return const _DashboardLocationStatus(
-        shortLabel: 'CHECKING',
-        title: 'Checking safe zone',
-        subtitle: "Waiting for the next location from the patient's phone.",
-        icon: Icons.location_searching_rounded,
+      return const _PatientStatus(
+        headline: 'Checking the safe zone',
+        detail: "Waiting for the next location from the patient's phone.",
         color: AppTheme.warningOrange,
-        containerColor: AppTheme.warningOrangeContainer,
       );
     }
     if (safeZone.isPatientInside) {
-      return _DashboardLocationStatus(
-        shortLabel: 'INSIDE',
-        title: 'Inside safe zone: ${safeZone.name}',
-        subtitle: patient.lastKnownLocationName,
-        icon: Icons.fit_screen_rounded,
+      return _PatientStatus(
+        headline: 'Inside the safe zone',
+        detail: safeZone.name,
         color: AppTheme.successGreen,
-        containerColor: AppTheme.successGreenContainer,
       );
     }
-    return _DashboardLocationStatus(
-      shortLabel: 'OUTSIDE',
-      title: 'Outside the safe zone!',
-      subtitle: patient.lastKnownLocationName,
-      icon: Icons.wrong_location_rounded,
+    return _PatientStatus(
+      headline: 'Outside the safe zone',
+      detail: patient.lastKnownLocationName,
       color: AppTheme.alertRed,
-      containerColor: AppTheme.alertRedContainer,
     );
   }
-
-  String _formatTimeAgo(DateTime time) {
-    final diff = DateTime.now().difference(time);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
-  }
 }
 
-class _DashboardLocationStatus {
-  const _DashboardLocationStatus({
-    required this.shortLabel,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.color,
-    required this.containerColor,
-  });
+class _StatusPanel extends StatelessWidget {
+  const _StatusPanel({required this.patient, required this.status});
 
-  final String shortLabel;
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-  final Color containerColor;
-}
-
-String _doseStatusLabel(DoseStatus status) => switch (status) {
-  DoseStatus.reportedTaken => 'TAKEN',
-  DoseStatus.skipped => 'SKIPPED',
-  DoseStatus.overdue => 'OVERDUE',
-  DoseStatus.scheduled => 'PENDING',
-};
-
-Color _doseStatusColor(DoseStatus status) => switch (status) {
-  DoseStatus.reportedTaken => AppTheme.successGreen,
-  DoseStatus.skipped => Colors.blueGrey.shade700,
-  DoseStatus.overdue => AppTheme.alertRed,
-  DoseStatus.scheduled => AppTheme.warningOrange,
-};
-
-Color _doseStatusBackground(DoseStatus status) => switch (status) {
-  DoseStatus.reportedTaken => AppTheme.successGreenContainer,
-  DoseStatus.skipped => Colors.blueGrey.shade100,
-  DoseStatus.overdue => AppTheme.alertRedContainer,
-  DoseStatus.scheduled => AppTheme.warningOrangeContainer,
-};
-
-IconData _doseStatusIcon(DoseStatus status) => switch (status) {
-  DoseStatus.reportedTaken => Icons.check_circle_rounded,
-  DoseStatus.skipped => Icons.not_interested_rounded,
-  DoseStatus.overdue => Icons.warning_amber_rounded,
-  DoseStatus.scheduled => Icons.schedule_rounded,
-};
-
-class _StatusMetricTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String value;
-  final Color color;
-
-  const _StatusMetricTile({
-    required this.icon,
-    required this.title,
-    required this.value,
-    required this.color,
-  });
+  final PatientModel patient;
+  final _PatientStatus status;
 
   @override
   Widget build(BuildContext context) {
-    final valueText = Text(
-      value,
-      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color),
-    );
-    final titleText = Text(
-      title,
-      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-    );
-    if (usesLargeText(context)) {
-      return Row(
+    final lastSync = patient.lastSyncTime;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: status.color,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, color: color, size: 24),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 10,
-              children: [titleText, valueText],
+          Row(
+            children: [
+              ProfileAvatar(
+                name: patient.name,
+                photoUrl: patient.photoUrl,
+                radius: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  patient.name,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.3,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Text(
+            status.headline,
+            style: const TextStyle(
+              fontSize: 30,
+              height: 1.12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1,
+              color: Colors.white,
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            status.detail,
+            style: const TextStyle(fontSize: 16, color: Colors.white),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 20,
+            runSpacing: 8,
+            children: [
+              _batteryFact(),
+              _Fact(
+                icon: Icons.schedule_rounded,
+                label: lastSync == null
+                    ? 'Never updated'
+                    : 'Updated ${_timeAgo(lastSync)}',
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(side: BorderSide.none),
+            onPressed: () => context.go('/caregiver/location'),
+            child: Text(status.action),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _batteryFact() {
+    final level = patient.batteryLevel;
+    if (level == null) {
+      return const _Fact(
+        icon: Icons.battery_unknown_rounded,
+        label: 'Battery unknown',
       );
     }
-    return Column(
-      children: [
-        Icon(icon, color: color, size: 24),
-        const SizedBox(height: 4),
-        valueText,
-        titleText,
-      ],
+    // Battery arrives with the location, so it can be just as old.
+    final lastSync = patient.lastSyncTime;
+    final isOld =
+        !patient.isDeviceOnline ||
+        lastSync == null ||
+        DateTime.now().difference(lastSync) > const Duration(minutes: 20);
+    final isLow = level <= 20;
+    return _Fact(
+      icon: isLow ? Icons.battery_alert_rounded : Icons.battery_std_rounded,
+      label: switch ((isOld, isLow)) {
+        (true, true) => 'Battery was low, $level%',
+        (true, false) => 'Battery was $level%',
+        (false, true) => 'Battery low, $level%',
+        (false, false) => 'Battery $level%',
+      },
     );
   }
 }
 
-class _StatusMetrics extends StatelessWidget {
-  const _StatusMetrics({required this.tiles});
+class _Fact extends StatelessWidget {
+  const _Fact({required this.icon, required this.label});
 
-  final List<Widget> tiles;
+  final IconData icon;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    if (usesLargeText(context)) {
-      return Column(
-        children: [
-          for (final (index, tile) in tiles.indexed) ...[
-            if (index > 0) const Divider(height: 20),
-            tile,
-          ],
-        ],
-      );
-    }
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (index, tile) in tiles.indexed) ...[
-          if (index > 0)
-            Container(width: 1, height: 40, color: Colors.grey.shade200),
-          Expanded(child: tile),
-        ],
+        Icon(icon, size: 18, color: Colors.white),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _OnlinePill extends StatelessWidget {
-  const _OnlinePill({required this.isOnline});
+// ---------- Medicines ----------
 
-  final bool isOnline;
+/// Today's progress, and only the doses that still need attention: every
+/// dose whose time has passed, plus the next ones due.
+class _MedicinesToday extends StatelessWidget {
+  const _MedicinesToday({required this.doses});
+
+  final List<DoseInstance> doses;
 
   @override
   Widget build(BuildContext context) {
-    final color = isOnline ? AppTheme.successGreen : AppTheme.textSecondary;
+    final now = DateTime.now();
+    final sorted = [...doses]
+      ..sort((a, b) => a.scheduledFor.compareTo(b.scheduledFor));
+    final taken = sorted.where((dose) => dose.isReportedTaken).length;
+    final skipped = sorted.where((dose) => dose.isSkipped).length;
+    final pending = sorted.where((dose) => dose.isPending).toList();
+
+    bool needsAttention(DoseInstance dose) =>
+        dose.status == DoseStatus.overdue || !dose.scheduledFor.isAfter(now);
+    final upcoming = pending.where((dose) => !needsAttention(dose)).toList();
+    final shown = [
+      ...pending.where(needsAttention),
+      // Several medicines can be due at the same time.
+      ...upcoming.where(
+        (dose) =>
+            dose.scheduledFor.isAtSameMomentAs(upcoming.first.scheduledFor),
+      ),
+    ];
+
+    final String summary;
+    if (sorted.isEmpty) {
+      summary = 'Nothing due today';
+    } else if (skipped == 0) {
+      summary = '$taken of ${sorted.length} taken';
+    } else {
+      summary = '$taken of ${sorted.length} taken, $skipped skipped';
+    }
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isOnline ? AppTheme.successGreenContainer : Colors.grey.shade200,
+        color: AppTheme.surfaceLight,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.circle, size: 10, color: color),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              isOnline ? 'ONLINE' : 'OFFLINE',
+          const Text(
+            'Medicines today',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.5,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            summary,
+            style: const TextStyle(fontSize: 16, color: AppTheme.textSecondary),
+          ),
+          if (sorted.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            // One bar per dose. The text above says the same thing.
+            ExcludeSemantics(
+              child: Row(
+                children: [
+                  for (final (index, dose) in sorted.indexed) ...[
+                    if (index > 0) const SizedBox(width: 4),
+                    Expanded(
+                      child: Container(
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: switch (dose.status) {
+                            DoseStatus.reportedTaken => AppTheme.successGreen,
+                            DoseStatus.skipped => AppTheme.textSecondary,
+                            DoseStatus.overdue => AppTheme.alertRed,
+                            DoseStatus.scheduled => AppTheme.outlineColor,
+                          },
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          for (final (index, dose) in shown.indexed) ...[
+            SizedBox(height: index == 0 ? 18 : 12),
+            if (index > 0) ...[
+              const Divider(height: 1),
+              const SizedBox(height: 12),
+            ],
+            _DoseRow(dose: dose, now: now),
+          ],
+          const SizedBox(height: 16),
+          OutlinedButton(
+            onPressed: () => context.go('/caregiver/schedules'),
+            child: const Text('See schedule'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DoseRow extends StatelessWidget {
+  const _DoseRow({required this.dose, required this.now});
+
+  final DoseInstance dose;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = TimeOfDay.fromDateTime(dose.scheduledFor).format(context);
+    final (label, color) = dose.status == DoseStatus.overdue
+        ? ('Overdue since $time', AppTheme.alertRed)
+        : dose.scheduledFor.isAfter(now)
+        ? ('Due at $time', AppTheme.primaryDark)
+        : ('Was due at $time', AppTheme.warningOrange);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          dose.medicineName,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Wrap(
+          spacing: 12,
+          runSpacing: 2,
+          children: [
+            Text(
+              label,
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
                 color: color,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DoseBadge extends StatelessWidget {
-  const _DoseBadge({required this.status});
-
-  final DoseStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: _doseStatusBackground(status),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        _doseStatusLabel(status),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: _doseStatusColor(status),
+            Text(
+              dose.dosage,
+              style: const TextStyle(
+                fontSize: 15,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
         ),
-      ),
+      ],
     );
   }
 }

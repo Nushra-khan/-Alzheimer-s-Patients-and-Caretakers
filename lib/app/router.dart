@@ -19,6 +19,7 @@ import '../features/caregiver/location/location_screen.dart';
 import '../features/caregiver/alerts/alerts_screen.dart';
 import '../features/caregiver/schedules/schedules_screen.dart';
 import '../features/caregiver/profile/caregiver_profile_screen.dart';
+import '../features/legal/legal.dart';
 import '../features/profile/medical_id_screen.dart';
 import '../features/profile/patient_profile_screen.dart';
 
@@ -35,6 +36,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path == '/login' || path == '/signup' || path == '/forgot-password';
       if (isPasswordRecovery && path != resetPath) return resetPath;
       if (path == resetPath && !isPasswordRecovery) return '/login';
+      // Anyone can read these, including before creating an account.
+      if (LegalDocument.values.any((document) => document.path == path)) {
+        return null;
+      }
       const loadingPath = '/loading';
       if (session.isRestoring) {
         return path == loadingPath ? null : loadingPath;
@@ -89,6 +94,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/loading',
         builder: (context, state) => const LoadingScreen(),
       ),
+      for (final document in LegalDocument.values)
+        GoRoute(
+          path: document.path,
+          builder: (context, state) => LegalScreen(document: document),
+        ),
       // Full-screen pages opened on top of the tabs, so Back returns there.
       GoRoute(
         path: '/patient/profile-details',

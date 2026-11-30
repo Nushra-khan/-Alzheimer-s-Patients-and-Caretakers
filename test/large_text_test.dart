@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:alzheimers_care/app/app_chrome.dart';
 import 'package:alzheimers_care/app/router.dart';
 import 'package:alzheimers_care/app/theme.dart';
 import 'package:alzheimers_care/core/models/models.dart';
@@ -25,48 +24,13 @@ const _screens = <(String, UserRole)>[
   ('/caregiver/profile', UserRole.caregiver),
 ];
 
-/// Tests use a very wide placeholder font unless a real one is loaded, which
-/// would report layout problems that phones do not have.
-Future<void> _loadRoboto() async {
-  final flutterRoot = Platform.environment['FLUTTER_ROOT']!;
-  final loader = FontLoader('Roboto');
-  for (final weight in ['regular', 'medium', 'bold', 'black']) {
-    final file = File(
-      '$flutterRoot/bin/cache/artifacts/material_fonts/roboto-$weight.ttf',
-    );
-    loader.addFont(file.readAsBytes().then(ByteData.sublistView));
+/// Tests use a very wide placeholder font unless the app's font is loaded.
+Future<void> _loadInter() async {
+  final loader = FontLoader('Inter');
+  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+    loader.addFont(rootBundle.load('assets/fonts/Inter-$weight.ttf'));
   }
   await loader.load();
-}
-
-/// The app theme with Roboto on the text styles that replace the default
-/// font family (buttons, chips, the app bar and messages).
-ThemeData _robotoTheme() {
-  final base = AppTheme.lightTheme;
-  TextStyle? roboto(TextStyle? style) => style?.copyWith(fontFamily: 'Roboto');
-  ButtonStyle button(ButtonStyle style) => style.copyWith(
-    textStyle: WidgetStatePropertyAll(roboto(style.textStyle?.resolve({}))),
-  );
-  return base.copyWith(
-    appBarTheme: base.appBarTheme.copyWith(
-      titleTextStyle: roboto(base.appBarTheme.titleTextStyle),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: button(base.filledButtonTheme.style!),
-    ),
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: button(base.elevatedButtonTheme.style!),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: button(base.outlinedButtonTheme.style!),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: button(base.textButtonTheme.style!),
-    ),
-    chipTheme: base.chipTheme.copyWith(
-      labelStyle: roboto(base.chipTheme.labelStyle),
-    ),
-  );
 }
 
 Future<void> _open(
@@ -89,7 +53,10 @@ Future<void> _open(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp.router(theme: _robotoTheme(), routerConfig: router),
+      child: MaterialApp.router(
+        theme: AppTheme.lightTheme,
+        routerConfig: router,
+      ),
     ),
   );
   for (var i = 0; i < 8; i++) {
@@ -120,6 +87,38 @@ Future<void> _throughScreen(
   }
 }
 
+final _label = RegExp('label: "(.*?)"', dotAll: true);
+
+/// Low-contrast text, except page text that is passing behind the frosted
+/// tab bar. That text is checked when it has scrolled clear of the bar. The
+/// bar's own labels are always checked.
+Future<List<String>> _lowContrastText(WidgetTester tester) async {
+  final result = await textContrastGuideline.evaluate(tester);
+  if (result.passed) return const [];
+  final bar = find.byType(GlassTabBar);
+  final barTop = tester.getTopLeft(bar).dy;
+
+  bool isBehindBar(String problem) {
+    final label = _label.firstMatch(problem)?.group(1);
+    if (label == null) return false;
+    // Positions in the message leave out the header, so find the real one.
+    final text = find.text(label);
+    final count = text.evaluate().length;
+    if (count == 0) return false;
+    if (find.descendant(of: bar, matching: text).evaluate().isNotEmpty) {
+      return false;
+    }
+    return [
+      for (var i = 0; i < count; i++) tester.getBottomLeft(text.at(i)).dy,
+    ].every((bottom) => bottom > barTop);
+  }
+
+  final problems = (result.reason ?? '').split('SemanticsNode#').skip(1);
+  // Never pass a failure just because its message could not be read.
+  if (problems.isEmpty) return [result.reason ?? 'Low contrast'];
+  return problems.where((problem) => !isBehindBar(problem)).toList();
+}
+
 final _word = RegExp(r'[A-Za-z0-9:]+');
 
 /// Words and times that continue on the next line, like "8:0" / "0".
@@ -143,7 +142,7 @@ Set<String> _splitWords(WidgetTester tester) {
 }
 
 void main() {
-  setUpAll(_loadRoboto);
+  setUpAll(_loadInter);
 
   for (final (path, role) in _screens) {
     for (final width in [360.0, 412.0]) {
@@ -162,13 +161,34 @@ void main() {
       }
     }
 
+    testWidgets('$path uses Inter for all of its text', (tester) async {
+      await _open(tester, path, role, width: 360, textScale: 1);
+      final otherFonts = <String>{};
+      await _throughScreen(tester, () async {
+        for (final paragraph
+            in tester.allRenderObjects.whereType<RenderParagraph>()) {
+          paragraph.text.visitChildren((span) {
+            final family = span.style?.fontFamily;
+            final isIcon = family?.contains('Icons') ?? false;
+            if (span is TextSpan &&
+                (span.text ?? '').trim().isNotEmpty &&
+                !isIcon &&
+                family != 'Inter') {
+              otherFonts.add('"${span.text}" uses $family');
+            }
+            return true;
+          });
+        }
+      });
+      expect(otherFonts, isEmpty);
+    });
+
     testWidgets('$path text has enough contrast', (tester) async {
       final semantics = tester.ensureSemantics();
       await _open(tester, path, role, width: 360, textScale: 1);
       final problems = <String>{};
       await _throughScreen(tester, () async {
-        final result = await textContrastGuideline.evaluate(tester);
-        if (!result.passed) problems.add(result.reason ?? 'Low contrast');
+        problems.addAll(await _lowContrastText(tester));
       });
       semantics.dispose();
       expect(problems, isEmpty);
@@ -238,12 +258,6 @@ void main() {
       textScale: 1,
     );
     expect(find.textContaining('ID:'), findsNothing);
-    expect(find.textContaining('Inside safe zone: '), findsOneWidget);
-
-    // At normal text size, Manage stays on the right of its heading.
-    final manage = find.widgetWithText(TextButton, 'Manage');
-    await tester.ensureVisible(manage);
-    await tester.pump();
-    expect(tester.getTopRight(manage).dx, closeTo(340, 1));
+    expect(find.text('Inside the safe zone'), findsOneWidget);
   });
 }

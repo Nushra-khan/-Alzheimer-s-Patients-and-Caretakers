@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../app/app_chrome.dart';
 import '../../../app/theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/app_state.dart';
@@ -173,8 +174,9 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          padding: tabContentPadding(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -437,7 +439,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: AppTheme.outlineColor),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.03),
@@ -473,7 +475,11 @@ class _CallContactTile extends StatelessWidget {
     final large = usesLargeText(context);
     final name = Text(
       contact.name,
-      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+      style: const TextStyle(
+        color: AppTheme.textPrimary,
+        fontSize: 17,
+        fontWeight: FontWeight.bold,
+      ),
     );
     final details = Text('${contact.relationship}\n${contact.phone}');
     final callButton = ElevatedButton.icon(

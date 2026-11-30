@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/auth_service.dart';
 import '../config/app_config.dart';
+import '../location/location_consent.dart';
 import '../location/location_tracker.dart';
 import '../push/push_service.dart';
 import '../reminders/reminder_plan.dart';
@@ -957,6 +958,7 @@ final careBootstrapProvider = FutureProvider<CareBootstrapStatus>((ref) async {
       .replace(values[5] as List<EmergencyContact>);
   final locationStatus = values[6] as LocationStatus?;
   if (locationStatus != null) _applyLocationStatus(ref, locationStatus);
+  ref.read(locationLoadFailedProvider.notifier).state = locationStatus == null;
   ref
       .read(medicationsProvider.notifier)
       .replace(values[7] as List<MedicationModel>);
@@ -1025,6 +1027,14 @@ final patientLocationProvider = StateProvider<PatientLocation?>((ref) {
   return null;
 });
 
+/// True when the last attempt to load the location and safe zone failed.
+/// That is different from having no location or no safe zone yet.
+final locationLoadFailedProvider = StateProvider<bool>((ref) {
+  ref.watch(sessionProvider);
+  ref.watch(selectedPatientIdProvider);
+  return false;
+});
+
 /// Keeps the patient's phone reminders in step with their medicines,
 /// routines and today's doses. Watched by the patient shell.
 final reminderSyncProvider = Provider<void>((ref) {
@@ -1043,7 +1053,17 @@ final reminderSyncProvider = Provider<void>((ref) {
   unawaited(runReminderTask(() => ReminderService.instance.sync(plan)));
 });
 
-/// Runs location tracking on the patient's phone while sharing is on.
+/// Whether the signed-in person agreed on this phone to share their location.
+final locationConsentProvider =
+    StateNotifierProvider<LocationConsentNotifier, bool?>((ref) {
+      final userId = ref.watch(
+        sessionProvider.select((session) => session.userId),
+      );
+      return LocationConsentNotifier(userId);
+    });
+
+/// Runs location tracking on the patient's phone while sharing is on and the
+/// patient has agreed to it on this phone.
 /// Watched by the patient shell, so it stops when the patient signs out.
 final locationTrackerProvider = Provider<LocationTracker?>((ref) {
   final session = ref.watch(sessionProvider);
@@ -1052,11 +1072,13 @@ final locationTrackerProvider = Provider<LocationTracker?>((ref) {
   final sharing = ref.watch(
     patientProvider.select((p) => p.locationSharingEnabled),
   );
+  final agreed = ref.watch(locationConsentProvider) == true;
   if (kIsWeb ||
       !session.canAccessPatient ||
       repository == null ||
       patientId.isEmpty ||
-      !sharing) {
+      !sharing ||
+      !agreed) {
     return null;
   }
   final tracker = LocationTracker(repository);

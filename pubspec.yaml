@@ -50,6 +50,7 @@ dependencies:
   # 22.x supports Android Gradle Plugin 9.0 (23.x needs AGP 9.1.1).
   flutter_local_notifications: ^22.3.3
   timezone: ^0.11.0
+  shared_preferences: ^2.5.0
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
 
@@ -78,6 +79,24 @@ flutter:
 
   assets:
     - assets/branding/
+    - assets/fonts/Inter-LICENSE.txt
+    - assets/legal/
+
+  # Inter is the open-source font closest to the iPhone's San Francisco,
+  # which Apple does not allow in Android apps.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:
