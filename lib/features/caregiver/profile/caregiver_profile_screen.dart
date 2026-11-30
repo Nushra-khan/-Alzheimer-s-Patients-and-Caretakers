@@ -9,6 +9,7 @@ import '../../../core/providers/app_state.dart';
 import '../../auth/auth_service.dart';
 import '../../profile/account_settings_section.dart';
 import '../../profile/profile_avatar.dart';
+import 'alert_delivery_card.dart';
 
 enum _ContactAction { edit, delete }
 
@@ -22,7 +23,6 @@ class CaregiverProfileScreen extends ConsumerStatefulWidget {
 
 class _CaregiverProfileScreenState
     extends ConsumerState<CaregiverProfileScreen> {
-
   @override
   Widget build(BuildContext context) {
     final patient = ref.watch(patientProvider);
@@ -194,25 +194,7 @@ class _CaregiverProfileScreenState
               ),
             ),
             const SizedBox(height: 10),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const ListTile(
-                leading: Icon(
-                  Icons.notifications_active_outlined,
-                  color: AppTheme.primaryColor,
-                ),
-                title: Text(
-                  'Alerts appear in the app',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  'Phone notifications for SOS and missed medicines are '
-                  'coming soon. Until then, keep Memora open to see alerts.',
-                ),
-              ),
-            ),
+            const AlertDeliveryCard(),
             const SizedBox(height: 24),
 
             // Escalation Emergency Contacts

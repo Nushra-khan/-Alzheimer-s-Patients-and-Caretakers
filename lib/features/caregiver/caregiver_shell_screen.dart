@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/app_state.dart';
+import '../../core/push/push_service.dart';
 import '../auth/auth_service.dart';
 
 class CaregiverShellScreen extends ConsumerWidget {
@@ -33,109 +34,149 @@ class CaregiverShellScreen extends ConsumerWidget {
     final selectedIndex = _selectedIndex(context);
 
     // Android Back: return to Home from other tabs; exit only from Home.
-    return PopScope(
-      canPop: selectedIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) context.go('/caregiver/dashboard');
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          toolbarHeight: 72,
-          titleSpacing: 18,
-          title: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset(
-                  'assets/branding/memora_app_icon.png',
-                  width: 42,
-                  height: 42,
-                  fit: BoxFit.cover,
-                  semanticLabel: 'Memora',
+    return _OpenAlertsOnNotificationTap(
+      child: PopScope(
+        canPop: selectedIndex == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) context.go('/caregiver/dashboard');
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            toolbarHeight: 72,
+            titleSpacing: 18,
+            title: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.asset(
+                    'assets/branding/memora_app_icon.png',
+                    width: 42,
+                    height: 42,
+                    fit: BoxFit.cover,
+                    semanticLabel: 'Memora',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(child: _PatientSwitcher()),
+              ],
+            ),
+            actions: [
+              IconButton(
+                tooltip: activeAlertCount == 0
+                    ? 'No active alerts'
+                    : '$activeAlertCount active alerts',
+                onPressed: () => context.go('/caregiver/alerts'),
+                icon: Badge(
+                  isLabelVisible: activeAlertCount > 0,
+                  label: Text('$activeAlertCount'),
+                  backgroundColor: AppTheme.alertRed,
+                  child: const Icon(Icons.notifications_outlined),
                 ),
               ),
-              const SizedBox(width: 12),
-              const Expanded(child: _PatientSwitcher()),
+              const SizedBox(width: 8),
             ],
           ),
-          actions: [
-            IconButton(
-              tooltip: activeAlertCount == 0
-                  ? 'No active alerts'
-                  : '$activeAlertCount active alerts',
-              onPressed: () => context.go('/caregiver/alerts'),
-              icon: Badge(
-                isLabelVisible: activeAlertCount > 0,
-                label: Text('$activeAlertCount'),
-                backgroundColor: AppTheme.alertRed,
-                child: const Icon(Icons.notifications_outlined),
+          body: careData.when(
+            // Every tab except Profile shows the patient's data, so they show
+            // the connect screen until a patient is linked.
+            data: (status) =>
+                status == CareBootstrapStatus.needsPatient && selectedIndex != 4
+                ? const _ConnectPatientView()
+                : child,
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => _LoadErrorView(error: error),
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: selectedIndex,
+            onDestinationSelected: (index) {
+              switch (index) {
+                case 0:
+                  context.go('/caregiver/dashboard');
+                  break;
+                case 1:
+                  context.go('/caregiver/location');
+                  break;
+                case 2:
+                  context.go('/caregiver/alerts');
+                  break;
+                case 3:
+                  context.go('/caregiver/schedules');
+                  break;
+                case 4:
+                  context.go('/caregiver/profile');
+                  break;
+              }
+            },
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.space_dashboard_outlined),
+                selectedIcon: Icon(Icons.space_dashboard_rounded),
+                label: 'Home',
               ),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: careData.when(
-          // Every tab except Profile shows the patient's data, so they show
-          // the connect screen until a patient is linked.
-          data: (status) =>
-              status == CareBootstrapStatus.needsPatient && selectedIndex != 4
-              ? const _ConnectPatientView()
-              : child,
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => _LoadErrorView(error: error),
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: selectedIndex,
-          onDestinationSelected: (index) {
-            switch (index) {
-              case 0:
-                context.go('/caregiver/dashboard');
-                break;
-              case 1:
-                context.go('/caregiver/location');
-                break;
-              case 2:
-                context.go('/caregiver/alerts');
-                break;
-              case 3:
-                context.go('/caregiver/schedules');
-                break;
-              case 4:
-                context.go('/caregiver/profile');
-                break;
-            }
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.space_dashboard_outlined),
-              selectedIcon: Icon(Icons.space_dashboard_rounded),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.location_on_outlined),
-              selectedIcon: Icon(Icons.location_on_rounded),
-              label: 'Location',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.notifications_none_rounded),
-              selectedIcon: Icon(Icons.notifications_rounded),
-              label: 'Alerts',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.event_note_outlined),
-              selectedIcon: Icon(Icons.event_note_rounded),
-              label: 'Schedule',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'Profile',
-            ),
-          ],
+              NavigationDestination(
+                icon: Icon(Icons.location_on_outlined),
+                selectedIcon: Icon(Icons.location_on_rounded),
+                label: 'Location',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.notifications_none_rounded),
+                selectedIcon: Icon(Icons.notifications_rounded),
+                label: 'Alerts',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.event_note_outlined),
+                selectedIcon: Icon(Icons.event_note_rounded),
+                label: 'Schedule',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline_rounded),
+                selectedIcon: Icon(Icons.person_rounded),
+                label: 'Profile',
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Opens the Alerts tab when the caregiver taps an alert notification.
+class _OpenAlertsOnNotificationTap extends StatefulWidget {
+  const _OpenAlertsOnNotificationTap({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_OpenAlertsOnNotificationTap> createState() =>
+      _OpenAlertsOnNotificationTapState();
+}
+
+class _OpenAlertsOnNotificationTapState
+    extends State<_OpenAlertsOnNotificationTap> {
+  final _requests = PushService.instance.openAlertsRequests;
+
+  @override
+  void initState() {
+    super.initState();
+    _requests.addListener(_open);
+    // A tap that launched the app may have arrived before this screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+  }
+
+  void _open() {
+    if (!mounted || !PushService.instance.takeOpenAlertsRequest()) return;
+    context.go('/caregiver/alerts');
+  }
+
+  @override
+  void dispose() {
+    _requests.removeListener(_open);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _ConnectPatientView extends ConsumerStatefulWidget {
@@ -269,7 +310,6 @@ class _ConnectPatientViewState extends ConsumerState<_ConnectPatientView> {
   }
 }
 
-
 /// Shown when care data cannot load. Offers a retry and a way out, so the
 /// user is never stuck on this screen.
 class _LoadErrorView extends ConsumerWidget {
@@ -368,10 +408,7 @@ class _PatientSwitcher extends ConsumerWidget {
               children: [
                 const Text(
                   'Caring for',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 Text(
                   current.name,
