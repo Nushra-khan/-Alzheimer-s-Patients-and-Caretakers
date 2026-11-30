@@ -204,6 +204,56 @@ Run the web build on a fixed port so it matches the redirect URL:
 flutter run -d chrome --web-port 3000 --dart-define-from-file=config/staging.json
 ```
 
+## 🔔 Push notifications (caregivers, Android)
+
+Alerts are queued in `notification_outbox` by the database. The
+`send-notifications` Edge Function sends them through Firebase Cloud
+Messaging. Migration `0024_push_notifications.sql` wakes it right away and
+pg_cron retries every minute. Without the Firebase values below, push is off
+and the rest of the app works as before.
+
+1. In the Firebase console, create a project. Add an **Android app** with the
+   package name `com.alzheimers.care` and download `google-services.json`.
+   Copy these values from it into `config/staging.json`:
+
+   | Config key | `google-services.json` field |
+   |---|---|
+   | `FIREBASE_API_KEY` | `client[0].api_key[0].current_key` |
+   | `FIREBASE_APP_ID` | `client[0].client_info.mobilesdk_app_id` |
+   | `FIREBASE_MESSAGING_SENDER_ID` | `project_info.project_number` |
+   | `FIREBASE_PROJECT_ID` | `project_info.project_id` |
+
+   The Gradle `google-services` plugin is not used, so the file itself does
+   not go into the project.
+
+2. In **Project settings > Service accounts**, generate a private key. Keep
+   this file private; it never goes in the app or in Git.
+
+3. Apply the migration and deploy the function:
+
+   ```console
+   npx supabase@latest db push
+   npx supabase@latest secrets set FIREBASE_SERVICE_ACCOUNT="$(cat service-account.json)"
+   npx supabase@latest secrets set PUSH_DISPATCH_SECRET=LONG_RANDOM_VALUE
+   npx supabase@latest functions deploy send-notifications --no-verify-jwt
+   ```
+
+4. In the Supabase SQL Editor, tell the database where to send and the same
+   secret:
+
+   ```sql
+   select vault.create_secret('https://YOUR_PROJECT_REF.supabase.co', 'memora_project_url');
+   select vault.create_secret('LONG_RANDOM_VALUE', 'memora_push_dispatch_secret');
+   ```
+
+5. Rebuild the app. On the caregiver's **Profile** tab, the Notifications card
+   checks each phone setting and has a **Send test alert** button.
+
+SOS and safe-zone exits use the **Emergency alerts** channel, which plays the
+alarm sound. Do Not Disturb lets alarms through by default. When the caregiver
+grants Memora Do Not Disturb access from the card, the channel also overrides
+Do Not Disturb when alarms are muted.
+
 ## ✅ Quality checks
 
 Run these checks before opening a pull request or creating a release:

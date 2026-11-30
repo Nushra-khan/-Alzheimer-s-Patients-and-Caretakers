@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/auth/auth_service.dart';
 import '../config/app_config.dart';
 import '../location/location_tracker.dart';
+import '../push/push_service.dart';
 import '../reminders/reminder_plan.dart';
 import '../reminders/reminder_service.dart';
 import '../models/models.dart';
@@ -63,6 +64,14 @@ class SessionNotifier extends StateNotifier<AppSession> {
         state = const AppSession.restoring();
         unawaited(refreshAuthenticatedSession());
       }
+
+      // Caregivers get alerts as phone notifications. Registering again on
+      // every new session is cheap and keeps the saved token current.
+      addListener((session) {
+        if (session.isAuthenticated && session.canAccessCaregiver) {
+          unawaited(PushService.instance.start(Supabase.instance.client));
+        }
+      }, fireImmediately: false);
     }
   }
 
@@ -114,6 +123,7 @@ class SessionNotifier extends StateNotifier<AppSession> {
 
   /// Deletes the account on the server, then signs out on this phone.
   Future<void> deleteAccount() async {
+    await PushService.instance.stop();
     await _configuredAuth.deleteAccount();
     if (!kIsWeb) unawaited(runReminderTask(ReminderService.instance.clear));
     state = const AppSession.signedOut();
@@ -184,9 +194,7 @@ class SessionNotifier extends StateNotifier<AppSession> {
   /// routine token refreshes do not reload everything.
   void _applyRole(UserRole? role) {
     final userId = _currentUserId;
-    if (state.isAuthenticated &&
-        state.role == role &&
-        state.userId == userId) {
+    if (state.isAuthenticated && state.role == role && state.userId == userId) {
       return;
     }
     _generation++;
@@ -209,6 +217,8 @@ class SessionNotifier extends StateNotifier<AppSession> {
     // The next person to use this phone must not get these reminders.
     if (AppConfig.hasSupabaseConfiguration && !kIsWeb) {
       unawaited(runReminderTask(ReminderService.instance.clear));
+      // Must run while still signed in, so the server accepts the request.
+      await PushService.instance.stop();
     }
     try {
       if (_authService?.currentSession != null) {
@@ -222,8 +232,7 @@ class SessionNotifier extends StateNotifier<AppSession> {
   // StateNotifier notifies listeners on every assignment, even of an equal
   // value. Skipping equal sessions keeps the router and care data stable.
   @override
-  bool updateShouldNotify(AppSession old, AppSession current) =>
-      old != current;
+  bool updateShouldNotify(AppSession old, AppSession current) => old != current;
 
   @override
   void dispose() {
@@ -416,18 +425,16 @@ class DoseInstanceNotifier extends StateNotifier<List<DoseInstance>> {
 
   /// Moves today's pending dose of a medication to a new time.
   void moveTodayDose(String medicationId, int hour, int minute) {
-    state =
-        state.map((dose) {
-          if (dose.medicationId != medicationId || !dose.isPending) {
-            return dose;
-          }
-          final at = dose.scheduledFor;
-          return dose.copyWith(
-            scheduledFor: DateTime(at.year, at.month, at.day, hour, minute),
-            status: DoseStatus.scheduled,
-          );
-        }).toList()
-        ..sort((a, b) => a.scheduledFor.compareTo(b.scheduledFor));
+    state = state.map((dose) {
+      if (dose.medicationId != medicationId || !dose.isPending) {
+        return dose;
+      }
+      final at = dose.scheduledFor;
+      return dose.copyWith(
+        scheduledFor: DateTime(at.year, at.month, at.day, hour, minute),
+        status: DoseStatus.scheduled,
+      );
+    }).toList()..sort((a, b) => a.scheduledFor.compareTo(b.scheduledFor));
   }
 
   static bool _isToday(DateTime time) {
@@ -984,8 +991,7 @@ void _applyLocationStatus(Ref ref, LocationStatus status) {
       dateOfBirth: patient.dateOfBirth,
       photoUrl: patient.photoUrl,
       batteryLevel: status.batteryLevel,
-      isDeviceOnline:
-          lastSeen != null && status.state != LocationState.offline,
+      isDeviceOnline: lastSeen != null && status.state != LocationState.offline,
       locationSharingEnabled: status.sharingEnabled,
       lastSyncTime: lastSeen,
       safeZoneStatus: switch (status.state) {
@@ -1124,7 +1130,7 @@ class SafeZoneNotifier extends StateNotifier<SafeZoneModel> {
         useDemoData
             ? SafeZoneModel(
                 id: 'sz-1',
-                name: 'Home Safe Radius (Vasant Vihar)',
+                name: 'Home (Vasant Vihar)',
                 radiusMeters: 300,
                 centerLatitude: 28.5562,
                 centerLongitude: 77.1610,

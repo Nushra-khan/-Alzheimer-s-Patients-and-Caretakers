@@ -269,10 +269,11 @@ class _AlertCard extends StatelessWidget {
                           color: AppTheme.textSecondary,
                         ),
                       ),
+                      const SizedBox(height: 6),
+                      _StatusBadge(status: alert.status),
                     ],
                   ),
                 ),
-                _StatusBadge(status: alert.status),
               ],
             ),
             const SizedBox(height: 14),
@@ -422,7 +423,7 @@ class _StatusBadge extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: fg),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: fg),
       ),
     );
   }

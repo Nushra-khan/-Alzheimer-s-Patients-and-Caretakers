@@ -422,7 +422,7 @@ void main() {
     expect(find.text('UNKNOWN'), findsOneWidget);
     expect(find.text('Location status unavailable'), findsOneWidget);
     expect(find.text('INSIDE'), findsNothing);
-    expect(find.textContaining('Inside Safe Radius'), findsNothing);
+    expect(find.textContaining('Inside safe zone'), findsNothing);
   });
 
   testWidgets('tapping a selected alert filter returns to all alerts', (

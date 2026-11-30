@@ -9,6 +9,7 @@ import '../../../core/providers/app_state.dart';
 import '../../auth/auth_service.dart';
 import '../../profile/account_settings_section.dart';
 import '../../profile/profile_avatar.dart';
+import 'alert_delivery_card.dart';
 
 enum _ContactAction { edit, delete }
 
@@ -22,13 +23,39 @@ class CaregiverProfileScreen extends ConsumerStatefulWidget {
 
 class _CaregiverProfileScreenState
     extends ConsumerState<CaregiverProfileScreen> {
-
   @override
   Widget build(BuildContext context) {
     final patient = ref.watch(patientProvider);
     final caregiver = ref.watch(currentCaregiverProvider);
     final emergencyContacts = ref.watch(emergencyContactsProvider);
     final hasPatient = patient.id.isNotEmpty;
+    final large = usesLargeText(context);
+    final myDetails = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          caregiver.name,
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        Text(
+          caregiver.email,
+          style: const TextStyle(color: AppTheme.textSecondary),
+        ),
+        if (caregiver.relationship.isNotEmpty &&
+            caregiver.relationship != 'Caregiver')
+          Text(
+            caregiver.relationship,
+            style: const TextStyle(color: AppTheme.textSecondary),
+          ),
+        if (caregiver.phone.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            caregiver.phone,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ],
+    );
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
@@ -44,89 +71,61 @@ class _CaregiverProfileScreenState
               elevation: 2,
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    GestureDetector(
-                      onTap: _uploadingPhoto ? null : _changeMyPhoto,
-                      child: Stack(
-                        children: [
-                          ProfileAvatar(
-                            name: caregiver.name,
-                            photoUrl: caregiver.photoUrl,
-                            radius: 30,
-                          ),
-                          Positioned(
-                            right: 0,
-                            bottom: 0,
-                            child: CircleAvatar(
-                              radius: 12,
-                              backgroundColor: AppTheme.primaryColor,
-                              child: _uploadingPhoto
-                                  ? const SizedBox(
-                                      width: 12,
-                                      height: 12,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.photo_camera_rounded,
-                                      size: 14,
-                                      color: Colors.white,
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            caregiver.name,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            caregiver.email,
-                            style: const TextStyle(
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                          if (caregiver.relationship.isNotEmpty &&
-                              caregiver.relationship != 'Caregiver')
-                            Text(
-                              caregiver.relationship,
-                              style: const TextStyle(
-                                color: AppTheme.textSecondary,
+                    Row(
+                      children: [
+                        GestureDetector(
+                          onTap: _uploadingPhoto ? null : _changeMyPhoto,
+                          child: Stack(
+                            children: [
+                              ProfileAvatar(
+                                name: caregiver.name,
+                                photoUrl: caregiver.photoUrl,
+                                radius: 30,
                               ),
-                            ),
-                          if (caregiver.phone.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              caregiver.phone,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: CircleAvatar(
+                                  radius: 12,
+                                  backgroundColor: AppTheme.primaryColor,
+                                  child: _uploadingPhoto
+                                      ? const SizedBox(
+                                          width: 12,
+                                          height: 12,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.photo_camera_rounded,
+                                          size: 14,
+                                          color: Colors.white,
+                                        ),
+                                ),
                               ),
-                            ),
-                          ],
-                        ],
-                      ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: large ? const SizedBox.shrink() : myDetails,
+                        ),
+                        IconButton(
+                          tooltip: 'Edit my profile',
+                          onPressed: () => _editMyProfile(caregiver),
+                          icon: const Icon(
+                            Icons.edit_outlined,
+                            color: AppTheme.primaryColor,
+                          ),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: 'Edit my profile',
-                      onPressed: () => _editMyProfile(caregiver),
-                      icon: const Icon(
-                        Icons.edit_outlined,
-                        color: AppTheme.primaryColor,
-                      ),
-                    ),
+                    // With large text the name needs the full width.
+                    if (large) ...[const SizedBox(height: 12), myDetails],
                   ],
                 ),
               ),
@@ -194,30 +193,15 @@ class _CaregiverProfileScreenState
               ),
             ),
             const SizedBox(height: 10),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const ListTile(
-                leading: Icon(
-                  Icons.notifications_active_outlined,
-                  color: AppTheme.primaryColor,
-                ),
-                title: Text(
-                  'Alerts appear in the app',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  'Phone notifications for SOS and missed medicines are '
-                  'coming soon. Until then, keep Memora open to see alerts.',
-                ),
-              ),
-            ),
+            const AlertDeliveryCard(),
             const SizedBox(height: 24),
 
             // Escalation Emergency Contacts
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 const Text(
                   'Emergency contacts',
@@ -253,16 +237,19 @@ class _CaregiverProfileScreenState
                     ),
                   ...emergencyContacts.map(
                     (contact) => ListTile(
-                      leading: const Icon(
-                        Icons.phone_in_talk_rounded,
-                        color: AppTheme.primaryColor,
-                      ),
+                      // Long names need this space when the text is large.
+                      leading: large
+                          ? null
+                          : const Icon(
+                              Icons.phone_in_talk_rounded,
+                              color: AppTheme.primaryColor,
+                            ),
                       title: Text(
                         contact.name,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       subtitle: Text(
-                        '${contact.relationship} • ${contact.phone}',
+                        '${contact.relationship}\n${contact.phone}',
                       ),
                       trailing: PopupMenuButton<_ContactAction>(
                         tooltip: 'Contact options for ${contact.name}',

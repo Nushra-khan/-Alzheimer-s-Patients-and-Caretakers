@@ -63,120 +63,136 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
             ),
             const Divider(height: 1),
             Expanded(
-              child: Stack(
-                children: [
-                  FlutterMap(
-                    mapController: _mapController,
-                    options: MapOptions(
-                      initialCenter:
-                          patientPoint ?? zoneCenter ?? _fallbackCenter,
-                      initialZoom: patientPoint != null || zoneCenter != null
-                          ? 16
-                          : 4,
-                      minZoom: 3,
-                      maxZoom: 19,
-                      onLongPress: (_, point) =>
-                          _showSaveZoneDialog(point, safeZone),
-                    ),
-                    children: [
-                      if (!isDemoMode)
-                        TileLayer(
-                          urlTemplate: _tileUrl,
-                          userAgentPackageName: _tileUserAgent,
-                        ),
-                      if (zoneCenter != null)
-                        CircleLayer(
-                          circles: [
-                            CircleMarker(
-                              point: zoneCenter,
-                              radius: safeZone.radiusMeters,
-                              useRadiusInMeter: true,
-                              color: status.color.withValues(alpha: 0.14),
-                              borderColor: status.color,
-                              borderStrokeWidth: 2,
-                            ),
-                          ],
-                        ),
-                      // Where the patient has been in the last 12 hours.
-                      if (trail.length >= 2)
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: trail,
-                              strokeWidth: 4,
-                              color: AppTheme.primaryColor.withValues(
-                                alpha: 0.55,
-                              ),
-                            ),
-                          ],
-                        ),
-                      MarkerLayer(
-                        markers: [
-                          if (zoneCenter != null)
-                            Marker(
-                              point: zoneCenter,
-                              width: 34,
-                              height: 34,
-                              child: const _HomeMarker(),
-                            ),
-                          if (patientPoint != null)
-                            Marker(
-                              point: patientPoint,
-                              width: 48,
-                              height: 48,
-                              child: _PatientMarker(
-                                color: status.color,
-                                name: patient.name,
-                                photoUrl: patient.photoUrl,
-                              ),
-                            ),
-                        ],
+              child: LayoutBuilder(
+                builder: (context, mapArea) => Stack(
+                  children: [
+                    FlutterMap(
+                      mapController: _mapController,
+                      options: MapOptions(
+                        initialCenter:
+                            patientPoint ?? zoneCenter ?? _fallbackCenter,
+                        initialZoom: patientPoint != null || zoneCenter != null
+                            ? 16
+                            : 4,
+                        minZoom: 3,
+                        maxZoom: 19,
+                        onLongPress: (_, point) =>
+                            _showSaveZoneDialog(point, safeZone),
                       ),
-                    ],
-                  ),
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    child: _StatusPill(status: status),
-                  ),
-                  if (patientPoint != null)
+                      children: [
+                        if (!isDemoMode)
+                          TileLayer(
+                            urlTemplate: _tileUrl,
+                            userAgentPackageName: _tileUserAgent,
+                          ),
+                        if (zoneCenter != null)
+                          CircleLayer(
+                            circles: [
+                              CircleMarker(
+                                point: zoneCenter,
+                                radius: safeZone.radiusMeters,
+                                useRadiusInMeter: true,
+                                color: status.color.withValues(alpha: 0.14),
+                                borderColor: status.color,
+                                borderStrokeWidth: 2,
+                              ),
+                            ],
+                          ),
+                        // Where the patient has been in the last 12 hours.
+                        if (trail.length >= 2)
+                          PolylineLayer(
+                            polylines: [
+                              Polyline(
+                                points: trail,
+                                strokeWidth: 4,
+                                color: AppTheme.primaryColor.withValues(
+                                  alpha: 0.55,
+                                ),
+                              ),
+                            ],
+                          ),
+                        MarkerLayer(
+                          markers: [
+                            if (zoneCenter != null)
+                              Marker(
+                                point: zoneCenter,
+                                width: 34,
+                                height: 34,
+                                child: const _HomeMarker(),
+                              ),
+                            if (patientPoint != null)
+                              Marker(
+                                point: patientPoint,
+                                width: 48,
+                                height: 48,
+                                child: _PatientMarker(
+                                  color: status.color,
+                                  name: patient.name,
+                                  photoUrl: patient.photoUrl,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                     Positioned(
-                      top: 8,
-                      right: 8,
-                      child: FloatingActionButton.small(
-                        heroTag: 'center-on-patient',
-                        tooltip: 'Center on patient',
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppTheme.primaryColor,
-                        onPressed: () => _mapController.move(patientPoint, 16),
-                        child: const Icon(Icons.my_location_rounded),
+                      top: 12,
+                      left: 12,
+                      // Leaves room for the locate button.
+                      right: 68,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        heightFactor: 1,
+                        child: _StatusPill(status: status),
                       ),
                     ),
-                  if (patientPoint == null && !isDemoMode)
-                    Center(
-                      child: _MapMessage(
-                        icon: Icons.location_searching_rounded,
-                        text: patient.locationSharingEnabled
-                            ? 'Waiting for the first location from the '
-                                  "patient's phone."
-                            : "Location sharing is off on the patient's "
-                                  'phone. Ask them to turn it on in Settings.',
+                    if (patientPoint != null)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: FloatingActionButton.small(
+                          heroTag: 'center-on-patient',
+                          tooltip: 'Center on patient',
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppTheme.primaryColor,
+                          onPressed: () =>
+                              _mapController.move(patientPoint, 16),
+                          child: const Icon(Icons.my_location_rounded),
+                        ),
+                      ),
+                    if (patientPoint == null && !isDemoMode)
+                      Center(
+                        child: _MapMessage(
+                          icon: Icons.location_searching_rounded,
+                          text: patient.locationSharingEnabled
+                              ? 'Waiting for the first location from the '
+                                    "patient's phone."
+                              : "Location sharing is off on the patient's "
+                                    'phone. Ask them to turn it on in Settings.',
+                        ),
+                      ),
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 12,
+                      // Always leaves at least half of the map visible.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: mapArea.maxHeight * 0.5,
+                        ),
+                        child: _ZoneCard(
+                          safeZone: safeZone,
+                          hasSafeZone: hasSafeZone,
+                          canUsePatientLocation: patientPoint != null,
+                          onUsePatientLocation: patientPoint == null
+                              ? null
+                              : () =>
+                                    _showSaveZoneDialog(patientPoint, safeZone),
+                        ),
                       ),
                     ),
-                  Positioned(
-                    left: 12,
-                    right: 12,
-                    bottom: 12,
-                    child: _ZoneCard(
-                      safeZone: safeZone,
-                      hasSafeZone: hasSafeZone,
-                      canUsePatientLocation: patientPoint != null,
-                      onUsePatientLocation: patientPoint == null
-                          ? null
-                          : () => _showSaveZoneDialog(patientPoint, safeZone),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -538,9 +554,7 @@ class _PatientMarker extends StatelessWidget {
           color: color,
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white, width: 3),
-          boxShadow: const [
-            BoxShadow(color: Colors.black26, blurRadius: 6),
-          ],
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
         ),
         child: photoUrl.isEmpty
             ? const Icon(Icons.person_rounded, color: Colors.white)
@@ -589,7 +603,7 @@ class _MapMessage extends StatelessWidget {
   }
 }
 
-class _ZoneCard extends StatelessWidget {
+class _ZoneCard extends StatefulWidget {
   const _ZoneCard({
     required this.safeZone,
     required this.hasSafeZone,
@@ -603,61 +617,116 @@ class _ZoneCard extends StatelessWidget {
   final VoidCallback? onUsePatientLocation;
 
   @override
+  State<_ZoneCard> createState() => _ZoneCardState();
+}
+
+class _ZoneCardState extends State<_ZoneCard> {
+  /// Null until the caregiver opens or closes the details themselves.
+  bool? _expanded;
+
+  @override
   Widget build(BuildContext context) {
+    final safeZone = widget.safeZone;
+    final hasSafeZone = widget.hasSafeZone;
+    // With large text the details would cover the map, so they start closed.
+    // Setup instructions always stay open.
+    final expanded = !hasSafeZone || (_expanded ?? !usesLargeText(context));
+
     return Card(
       elevation: 3,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              hasSafeZone ? safeZone.name : 'Safe zone not configured',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              hasSafeZone
-                  ? 'Radius: ${safeZone.radiusMeters.round()} m • '
-                        'Long-press the map to move it.'
-                  : 'An authorized caregiver must set Home. Long-press the '
-                        'map where the patient lives, or use their current '
-                        'location.',
-              style: const TextStyle(color: AppTheme.textSecondary),
-            ),
-            if (hasSafeZone) ...[
-              const SizedBox(height: 4),
-              Text(
-                _configuredByText(safeZone),
-                style: const TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              hasSafeZone
+                                  ? safeZone.name
+                                  : 'Safe zone not configured',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (hasSafeZone)
+                          IconButton(
+                            tooltip: expanded
+                                ? 'Hide safe zone details'
+                                : 'Show safe zone details',
+                            onPressed: () =>
+                                setState(() => _expanded = !expanded),
+                            icon: Icon(
+                              expanded
+                                  ? Icons.expand_more_rounded
+                                  : Icons.expand_less_rounded,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (expanded) ...[
+                      Text(
+                        hasSafeZone
+                            ? 'Radius: ${safeZone.radiusMeters.round()} m • '
+                                  'Long-press the map to move it.'
+                            : 'An authorized caregiver must set Home. '
+                                  'Long-press the map where the patient '
+                                  'lives, or use their current location.',
+                        style: const TextStyle(color: AppTheme.textSecondary),
+                      ),
+                      if (hasSafeZone) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          _configuredByText(safeZone),
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 10),
+                        FilledButton.icon(
+                          onPressed: widget.canUsePatientLocation
+                              ? widget.onUsePatientLocation
+                              : null,
+                          icon: const Icon(Icons.add_location_alt_rounded),
+                          label: const Text("Use patient's location"),
+                        ),
+                      ],
+                    ],
+                  ],
                 ),
               ),
-            ],
-            if (!hasSafeZone) ...[
-              const SizedBox(height: 10),
-              FilledButton.icon(
-                onPressed: canUsePatientLocation ? onUsePatientLocation : null,
-                icon: const Icon(Icons.add_location_alt_rounded),
-                label: const Text("Use patient's location"),
-              ),
-            ],
+            ),
+            // The map credit must stay visible, even when the card is closed.
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
                 style: TextButton.styleFrom(
-                  textStyle: const TextStyle(fontSize: 11),
                   foregroundColor: AppTheme.textSecondary,
                 ),
                 onPressed: () => launchUrl(
                   Uri.parse('https://www.openstreetmap.org/copyright'),
                   mode: LaunchMode.externalApplication,
                 ),
-                child: const Text('© OpenStreetMap contributors'),
+                child: const Text(
+                  '© OpenStreetMap contributors',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400),
+                ),
               ),
             ),
           ],

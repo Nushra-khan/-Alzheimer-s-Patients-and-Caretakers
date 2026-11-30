@@ -190,49 +190,14 @@ class CaregiverDashboardScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   Text(
-                                    'Age ${patient.age} • ID: ${patient.id}',
+                                    'Age ${patient.age}',
                                     style: const TextStyle(
                                       color: AppTheme.textSecondary,
                                       fontSize: 13,
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: patient.isDeviceOnline
-                                    ? AppTheme.successGreenContainer
-                                    : Colors.grey.shade200,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.circle,
-                                    size: 10,
-                                    color: patient.isDeviceOnline
-                                        ? AppTheme.successGreen
-                                        : Colors.grey,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    patient.isDeviceOnline
-                                        ? 'ONLINE'
-                                        : 'OFFLINE',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: patient.isDeviceOnline
-                                          ? AppTheme.successGreen
-                                          : Colors.grey,
-                                    ),
-                                  ),
+                                  const SizedBox(height: 8),
+                                  _OnlinePill(isOnline: patient.isDeviceOnline),
                                 ],
                               ),
                             ),
@@ -242,50 +207,35 @@ class CaregiverDashboardScreen extends ConsumerWidget {
                         const Divider(height: 1),
                         const SizedBox(height: 16),
 
-                        // Status Metrics Grid
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _StatusMetricTile(
-                                icon: Icons.battery_charging_full_rounded,
-                                title: 'Battery',
-                                value: patient.batteryLevel == null
-                                    ? 'Unavailable'
-                                    : '${patient.batteryLevel}%',
-                                color: patient.batteryLevel == null
-                                    ? AppTheme.textSecondary
-                                    : patient.batteryLevel! > 20
-                                    ? AppTheme.successGreen
-                                    : AppTheme.alertRed,
-                              ),
+                        // Status metrics: side by side, or one per line when
+                        // the text is large.
+                        _StatusMetrics(
+                          tiles: [
+                            _StatusMetricTile(
+                              icon: Icons.battery_charging_full_rounded,
+                              title: 'Battery',
+                              value: patient.batteryLevel == null
+                                  ? 'Unavailable'
+                                  : '${patient.batteryLevel}%',
+                              color: patient.batteryLevel == null
+                                  ? AppTheme.textSecondary
+                                  : patient.batteryLevel! > 20
+                                  ? AppTheme.successGreen
+                                  : AppTheme.alertRed,
                             ),
-                            Container(
-                              width: 1,
-                              height: 40,
-                              color: Colors.grey.shade200,
+                            _StatusMetricTile(
+                              icon: Icons.sync_rounded,
+                              title: 'Last Sync',
+                              value: patient.lastSyncTime == null
+                                  ? 'Never'
+                                  : _formatTimeAgo(patient.lastSyncTime!),
+                              color: AppTheme.primaryColor,
                             ),
-                            Expanded(
-                              child: _StatusMetricTile(
-                                icon: Icons.sync_rounded,
-                                title: 'Last Sync',
-                                value: patient.lastSyncTime == null
-                                    ? 'Never'
-                                    : _formatTimeAgo(patient.lastSyncTime!),
-                                color: AppTheme.primaryColor,
-                              ),
-                            ),
-                            Container(
-                              width: 1,
-                              height: 40,
-                              color: Colors.grey.shade200,
-                            ),
-                            Expanded(
-                              child: _StatusMetricTile(
-                                icon: Icons.location_on_rounded,
-                                title: 'Safe Zone',
-                                value: locationStatus.shortLabel,
-                                color: locationStatus.color,
-                              ),
+                            _StatusMetricTile(
+                              icon: Icons.location_on_rounded,
+                              title: 'Safe Zone',
+                              value: locationStatus.shortLabel,
+                              color: locationStatus.color,
                             ),
                           ],
                         ),
@@ -376,22 +326,28 @@ class CaregiverDashboardScreen extends ConsumerWidget {
                 const SizedBox(height: 24),
 
                 // Dose Compliance Today
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Medications',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary,
+                // Full width keeps Manage on the right when both fit.
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      const Text(
+                        'Medications',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textPrimary,
+                        ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => context.go('/caregiver/schedules'),
-                      child: const Text('Manage'),
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: () => context.go('/caregiver/schedules'),
+                        child: const Text('Manage'),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Card(
@@ -406,13 +362,16 @@ class CaregiverDashboardScreen extends ConsumerWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '${medications.length - pendingMeds.length} of ${medications.length} taken',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
+                            Flexible(
+                              child: Text(
+                                '${medications.length - pendingMeds.length} of ${medications.length} taken',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 12),
                             Text(
                               '${((medications.length - pendingMeds.length) / (medications.isEmpty ? 1 : medications.length) * 100).toInt()}%',
                               style: const TextStyle(
@@ -453,27 +412,21 @@ class CaregiverDashboardScreen extends ConsumerWidget {
                                 fontSize: 15,
                               ),
                             ),
-                            subtitle: Text(
-                              '${med.dosage} • ${TimeOfDay.fromDateTime(med.scheduledFor).format(context)}',
-                            ),
-                            trailing: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _doseStatusBackground(med.status),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                _doseStatusLabel(med.status),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: _doseStatusColor(med.status),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${med.dosage} • ${TimeOfDay.fromDateTime(med.scheduledFor).format(context)}',
                                 ),
-                              ),
+                                if (usesLargeText(context)) ...[
+                                  const SizedBox(height: 6),
+                                  _DoseBadge(status: med.status),
+                                ],
+                              ],
                             ),
+                            trailing: usesLargeText(context)
+                                ? null
+                                : _DoseBadge(status: med.status),
                           ),
                         ),
                       ],
@@ -550,7 +503,7 @@ class CaregiverDashboardScreen extends ConsumerWidget {
     if (safeZone.isPatientInside) {
       return _DashboardLocationStatus(
         shortLabel: 'INSIDE',
-        title: 'Inside Safe Radius (${safeZone.name})',
+        title: 'Inside safe zone: ${safeZone.name}',
         subtitle: patient.lastKnownLocationName,
         icon: Icons.fit_screen_rounded,
         color: AppTheme.successGreen,
@@ -559,7 +512,7 @@ class CaregiverDashboardScreen extends ConsumerWidget {
     }
     return _DashboardLocationStatus(
       shortLabel: 'OUTSIDE',
-      title: 'Outside Safe Zone Boundary!',
+      title: 'Outside the safe zone!',
       subtitle: patient.lastKnownLocationName,
       icon: Icons.wrong_location_rounded,
       color: AppTheme.alertRed,
@@ -605,14 +558,14 @@ Color _doseStatusColor(DoseStatus status) => switch (status) {
   DoseStatus.reportedTaken => AppTheme.successGreen,
   DoseStatus.skipped => Colors.blueGrey.shade700,
   DoseStatus.overdue => AppTheme.alertRed,
-  DoseStatus.scheduled => Colors.orange.shade900,
+  DoseStatus.scheduled => AppTheme.warningOrange,
 };
 
 Color _doseStatusBackground(DoseStatus status) => switch (status) {
   DoseStatus.reportedTaken => AppTheme.successGreenContainer,
   DoseStatus.skipped => Colors.blueGrey.shade100,
-  DoseStatus.overdue => Colors.red.shade100,
-  DoseStatus.scheduled => Colors.orange.shade100,
+  DoseStatus.overdue => AppTheme.alertRedContainer,
+  DoseStatus.scheduled => AppTheme.warningOrangeContainer,
 };
 
 IconData _doseStatusIcon(DoseStatus status) => switch (status) {
@@ -637,23 +590,126 @@ class _StatusMetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final valueText = Text(
+      value,
+      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color),
+    );
+    final titleText = Text(
+      title,
+      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+    );
+    if (usesLargeText(context)) {
+      return Row(
+        children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              children: [titleText, valueText],
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       children: [
         Icon(icon, color: color, size: 24),
         const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-        ),
-        Text(
-          title,
-          style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
-        ),
+        valueText,
+        titleText,
       ],
+    );
+  }
+}
+
+class _StatusMetrics extends StatelessWidget {
+  const _StatusMetrics({required this.tiles});
+
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    if (usesLargeText(context)) {
+      return Column(
+        children: [
+          for (final (index, tile) in tiles.indexed) ...[
+            if (index > 0) const Divider(height: 20),
+            tile,
+          ],
+        ],
+      );
+    }
+    return Row(
+      children: [
+        for (final (index, tile) in tiles.indexed) ...[
+          if (index > 0)
+            Container(width: 1, height: 40, color: Colors.grey.shade200),
+          Expanded(child: tile),
+        ],
+      ],
+    );
+  }
+}
+
+class _OnlinePill extends StatelessWidget {
+  const _OnlinePill({required this.isOnline});
+
+  final bool isOnline;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isOnline ? AppTheme.successGreen : AppTheme.textSecondary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: isOnline ? AppTheme.successGreenContainer : Colors.grey.shade200,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle, size: 10, color: color),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              isOnline ? 'ONLINE' : 'OFFLINE',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DoseBadge extends StatelessWidget {
+  const _DoseBadge({required this.status});
+
+  final DoseStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: _doseStatusBackground(status),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        _doseStatusLabel(status),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: _doseStatusColor(status),
+        ),
+      ),
     );
   }
 }
