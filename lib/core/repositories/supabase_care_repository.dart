@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/models.dart';
@@ -239,9 +240,7 @@ class SupabaseCareRepository implements CareRepository {
     return PatientDetails(
       profileId: profileId,
       fullName: profile['display_name'] as String? ?? '',
-      dateOfBirth: DateTime.tryParse(
-        patient['date_of_birth'] as String? ?? '',
-      ),
+      dateOfBirth: DateTime.tryParse(patient['date_of_birth'] as String? ?? ''),
       photoUrl: await _photoUrl(profile['photo_path'] as String?),
       fields: {
         for (final key in PatientDetails.fieldKeys)
@@ -687,21 +686,28 @@ class SupabaseCareRepository implements CareRepository {
     Map<String, dynamic>? zoneConfiguration;
     String configuredByName = 'Legacy setup';
     if (zone != null) {
-      zoneConfiguration = await _client
-          .from('safe_zones')
-          .select('configured_by_profile_id, configured_at')
-          .eq('id', zone['id'] as String)
-          .maybeSingle();
-      final configuredById =
-          zoneConfiguration?['configured_by_profile_id'] as String?;
-      if (configuredById != null) {
-        final profile = await _client
-            .from('profiles')
-            .select('display_name')
-            .eq('id', configuredById)
+      // Extra detail only. If it cannot be loaded, still show where the
+      // patient is and their safe zone.
+      try {
+        zoneConfiguration = await _client
+            .from('safe_zones')
+            .select('configured_by_profile_id, configured_at')
+            .eq('id', zone['id'] as String)
             .maybeSingle();
-        configuredByName =
-            profile?['display_name'] as String? ?? 'Authorized user';
+        final configuredById =
+            zoneConfiguration?['configured_by_profile_id'] as String?;
+        if (configuredById != null) {
+          configuredByName = 'Authorized user';
+          final profile = await _client
+              .from('profiles')
+              .select('display_name')
+              .eq('id', configuredById)
+              .maybeSingle();
+          configuredByName =
+              profile?['display_name'] as String? ?? configuredByName;
+        }
+      } catch (error) {
+        debugPrint('Safe zone setup details failed to load: $error');
       }
     }
     return LocationStatus(
