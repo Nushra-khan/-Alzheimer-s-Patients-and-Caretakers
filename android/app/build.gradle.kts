@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Play Store builds are signed with the upload key. Its settings are in a
+// private file outside the project, named by MEMORA_KEY_PROPERTIES (set by
+// tool/build_play_release.ps1). Other builds keep the debug key, so they can
+// still update the app on test phones.
+val uploadKey: Properties? =
+    System.getenv("MEMORA_KEY_PROPERTIES")?.takeIf { it.isNotBlank() }?.let { path ->
+        val propertiesFile = file(path)
+        require(propertiesFile.isFile) { "Upload key settings not found: $path" }
+        Properties().apply { propertiesFile.inputStream().use { load(it) } }
+    }
 
 android {
     namespace = "com.alzheimers.care"
@@ -27,11 +40,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (uploadKey != null) {
+            create("upload") {
+                storeFile = file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                signingConfigs.getByName(if (uploadKey != null) "upload" else "debug")
         }
     }
 }

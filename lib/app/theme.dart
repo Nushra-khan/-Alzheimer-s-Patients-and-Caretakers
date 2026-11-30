@@ -1,6 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class AppTheme {
+  /// Inter on Android. iPhones use their own system font.
+  static String? get fontFamily =>
+      defaultTargetPlatform == TargetPlatform.iOS ? null : 'Inter';
+
   static const Color primaryColor = Color(0xFF6B4EFF);
   static const Color primaryDark = Color(0xFF4930B5);
   static const Color primaryContainer = Color(0xFFEAE4FF);
@@ -20,11 +25,16 @@ class AppTheme {
   static const Color warningOrange = Color(0xFF9A4A08);
   static const Color warningOrangeContainer = Color(0xFFFFE8D3);
 
-  static const Color backgroundLight = Color(0xFFF8F7FC);
+  /// A lighter shade of the lavender behind the duck in the app icon.
+  static const Color backgroundLight = Color(0xFFE9DAFD);
+
+  /// Status panel when there is no current location: neither safe nor unsafe.
+  static const Color plum = Color(0xFF4A4058);
+
   static const Color surfaceLight = Color(0xFFFFFFFF);
-  static const Color outlineColor = Color(0xFFE3DFEA);
+  static const Color outlineColor = Color(0xFFDCD0EA);
   static const Color textPrimary = Color(0xFF27222F);
-  static const Color textSecondary = Color(0xFF696270);
+  static const Color textSecondary = Color(0xFF574F62);
 
   static ThemeData get lightTheme {
     final colorScheme = ColorScheme.fromSeed(
@@ -41,44 +51,73 @@ class AppTheme {
       onErrorContainer: onAlertRedContainer,
     );
 
+    // Styles on buttons, bars and chips replace the default text style, so
+    // each one needs the font too.
+    TextStyle font(TextStyle style) => style.copyWith(fontFamily: fontFamily);
+
     return ThemeData(
       useMaterial3: true,
+      fontFamily: fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: backgroundLight,
       visualDensity: VisualDensity.standard,
+      // Close to the iPhone's text sizes, with tighter spacing than Android's.
       textTheme: const TextTheme(
         headlineSmall: TextStyle(
           color: textPrimary,
           fontSize: 28,
           height: 1.15,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.7,
         ),
         titleLarge: TextStyle(
           color: textPrimary,
-          fontSize: 21,
-          fontWeight: FontWeight.w800,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
         ),
         titleMedium: TextStyle(
           color: textPrimary,
           fontSize: 17,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
         ),
-        bodyLarge: TextStyle(color: textPrimary, fontSize: 16, height: 1.45),
-        bodyMedium: TextStyle(color: textSecondary, fontSize: 14, height: 1.45),
-        labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        titleSmall: TextStyle(letterSpacing: -0.1),
+        bodyLarge: TextStyle(
+          color: textPrimary,
+          fontSize: 16,
+          height: 1.4,
+          letterSpacing: -0.2,
+        ),
+        bodyMedium: TextStyle(
+          color: textSecondary,
+          fontSize: 14,
+          height: 1.4,
+          letterSpacing: -0.1,
+        ),
+        bodySmall: TextStyle(letterSpacing: 0),
+        labelLarge: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.2,
+        ),
+        labelMedium: TextStyle(letterSpacing: 0),
+        labelSmall: TextStyle(letterSpacing: 0),
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: surfaceLight,
+      appBarTheme: AppBarTheme(
+        backgroundColor: backgroundLight,
         foregroundColor: textPrimary,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: TextStyle(
-          color: textPrimary,
-          fontSize: 20,
-          fontWeight: FontWeight.w800,
+        titleTextStyle: font(
+          const TextStyle(
+            color: textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.3,
+          ),
         ),
       ),
       cardTheme: CardThemeData(
@@ -86,10 +125,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: outlineColor),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -101,7 +137,13 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          textStyle: font(
+            const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+            ),
+          ),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -114,26 +156,45 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          textStyle: font(
+            const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+            ),
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(88, 52),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          backgroundColor: surfaceLight,
           foregroundColor: textPrimary,
-          side: const BorderSide(color: outlineColor, width: 1.2),
+          side: const BorderSide(color: outlineColor),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          textStyle: font(
+            const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+            ),
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 48),
-          foregroundColor: primaryColor,
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          foregroundColor: primaryDark,
+          textStyle: font(
+            const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+            ),
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -178,16 +239,30 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: textPrimary,
-        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+        contentTextStyle: font(
+          const TextStyle(color: Colors.white, fontSize: 14),
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: primaryContainer,
+        color: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? primaryDark
+              : surfaceLight,
+        ),
+        checkmarkColor: Colors.white,
         side: BorderSide.none,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(
-          color: onPrimaryContainer,
-          fontWeight: FontWeight.w700,
+        labelStyle: font(
+          TextStyle(
+            color: WidgetStateColor.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? Colors.white
+                  : textPrimary,
+            ),
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
         ),
       ),
     );

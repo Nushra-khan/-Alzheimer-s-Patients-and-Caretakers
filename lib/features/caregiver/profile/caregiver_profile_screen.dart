@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../app/app_chrome.dart';
 import '../../../app/theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/photos/photo_picker.dart';
 import '../../../core/providers/app_state.dart';
 import '../../auth/auth_service.dart';
+import '../../legal/legal.dart';
 import '../../profile/account_settings_section.dart';
 import '../../profile/profile_avatar.dart';
 import 'alert_delivery_card.dart';
@@ -35,7 +37,11 @@ class _CaregiverProfileScreenState
       children: [
         Text(
           caregiver.name,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            color: AppTheme.textPrimary,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         Text(
           caregiver.email,
@@ -60,15 +66,15 @@ class _CaregiverProfileScreenState
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          padding: tabContentPadding(context),
           children: [
             // Profile Header Card
             Card(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
-              elevation: 2,
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: Column(
@@ -299,6 +305,8 @@ class _CaregiverProfileScreenState
             ),
             const SizedBox(height: 24),
 
+            const LegalSection(),
+            const SizedBox(height: 24),
             const AccountSettingsSection(),
             const SizedBox(height: 32),
           ],

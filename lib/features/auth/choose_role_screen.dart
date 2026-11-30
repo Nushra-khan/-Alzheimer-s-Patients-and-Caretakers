@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/app_state.dart';
+import '../legal/legal.dart';
 import 'auth_background.dart';
 import 'auth_service.dart';
 
@@ -19,10 +20,11 @@ class ChooseRoleScreen extends ConsumerStatefulWidget {
 class _ChooseRoleScreenState extends ConsumerState<ChooseRoleScreen> {
   late UserRole? _role = ref.read(pendingSignupRoleProvider);
   bool _isSaving = false;
+  bool _agreed = false;
 
   Future<void> _continue() async {
     final role = _role;
-    if (role == null) return;
+    if (role == null || !_agreed) return;
     setState(() => _isSaving = true);
     try {
       await ref.read(sessionProvider.notifier).chooseRole(role);
@@ -99,9 +101,16 @@ class _ChooseRoleScreenState extends ConsumerState<ChooseRoleScreen> {
                             ? null
                             : () => setState(() => _role = UserRole.caregiver),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 12),
+                      LegalConsentCheckbox(
+                        value: _agreed,
+                        onChanged: _isSaving
+                            ? null
+                            : (agreed) => setState(() => _agreed = agreed),
+                      ),
+                      const SizedBox(height: 12),
                       FilledButton(
-                        onPressed: _isSaving || _role == null
+                        onPressed: _isSaving || _role == null || !_agreed
                             ? null
                             : _continue,
                         child: _isSaving

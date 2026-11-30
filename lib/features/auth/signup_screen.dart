@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/app_state.dart';
+import '../legal/legal.dart';
 import 'auth_background.dart';
 import 'auth_service.dart';
 import 'google_sign_in_button.dart';
@@ -92,7 +93,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF7F3FF),
+        backgroundColor: AppTheme.backgroundLight,
         title: const Text('Sign up'),
         leading: IconButton(
           tooltip: 'Back to login',
@@ -237,7 +238,19 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 12),
+                          FormField<bool>(
+                            initialValue: false,
+                            validator: (agreed) => agreed == true
+                                ? null
+                                : 'Tick the box to create an account',
+                            builder: (field) => LegalConsentCheckbox(
+                              value: field.value ?? false,
+                              errorText: field.errorText,
+                              onChanged: _isLoading ? null : field.didChange,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
                           FilledButton(
                             onPressed: _isLoading ? null : _signUp,
                             child: _isLoading

@@ -150,8 +150,10 @@ void main() {
       container.read(caregiversProvider.notifier).replace([caregiver]);
       container.read(emergencyContactsProvider.notifier).replace([contact]);
 
+      expect(container.read(locationLoadFailedProvider), isFalse);
       await container.read(careBootstrapProvider.future);
 
+      expect(container.read(locationLoadFailedProvider), isTrue);
       expect(container.read(doseInstancesProvider).single.id, dose.id);
       expect(container.read(routinesProvider).single.id, routine.id);
       expect(container.read(alertsProvider).single.id, alert.id);

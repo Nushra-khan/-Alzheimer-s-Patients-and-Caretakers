@@ -69,7 +69,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: const Color(0xFFF7F3FF),
+          backgroundColor: AppTheme.backgroundLight,
           title: const Text('Create new password'),
           leading: IconButton(
             tooltip: 'Cancel password reset',

@@ -26,9 +26,61 @@ class LocationScreen extends ConsumerStatefulWidget {
 
 class _LocationScreenState extends ConsumerState<LocationScreen> {
   final _mapController = MapController();
+  final _zoneCardKey = GlobalKey();
+  bool _retrying = false;
+
+  // What the map has already moved to, so later updates do not pull it away
+  // from where the caregiver is looking.
+  String? _centeredPatientId;
+  bool _centeredOnZone = false;
+  bool _centeredOnPatient = false;
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  /// Puts [point] in the middle of the part of the map that can be seen,
+  /// above the safe-zone card and the tab bar.
+  void _showOnMap(LatLng point) {
+    final cardHeight = _zoneCardKey.currentContext?.size?.height ?? 0;
+    final covered = cardHeight + 12 + MediaQuery.paddingOf(context).bottom;
+    _mapController.move(point, 16, offset: Offset(0, -covered / 2));
+  }
+
+  /// Moves the map once to the safe zone, and once to the patient when their
+  /// first location arrives. Starts again when the patient changes.
+  void _centerOnce(String patientId, LatLng? patientPoint, LatLng? zoneCenter) {
+    if (_centeredPatientId != patientId) {
+      _centeredPatientId = patientId;
+      _centeredOnZone = false;
+      _centeredOnPatient = false;
+    }
+    if (_centeredOnPatient) return;
+    if (patientPoint != null) {
+      _centeredOnPatient = true;
+      _showOnMap(patientPoint);
+    } else if (zoneCenter != null && !_centeredOnZone) {
+      _centeredOnZone = true;
+      _showOnMap(zoneCenter);
+    }
+  }
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    try {
+      await refreshCareData(ref);
+    } catch (_) {
+      // The message stays on screen so the caregiver can try again.
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final loadFailed = ref.watch(locationLoadFailedProvider);
     final patient = ref.watch(patientProvider);
     final safeZone = ref.watch(safeZoneProvider);
     final isDemoMode = ref.watch(careRepositoryProvider) == null;
@@ -49,19 +101,34 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
         ? LatLng(safeZone.centerLatitude, safeZone.centerLongitude)
         : null;
     final status = _statusFor(patient);
+    final tabBarSpace = MediaQuery.paddingOf(context).bottom;
+
+    // The map must be on screen before it can be moved.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _centerOnce(patient.id, patientPoint, zoneCenter);
+    });
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             _Header(
               patient: patient,
               status: status,
-              hasSafeZone: hasSafeZone,
+              loadFailed: loadFailed,
+              // An old copy of the zone must not be changed.
+              canEditZone: hasSafeZone && !loadFailed,
               onEditZone: () => _showRadiusDialog(safeZone),
             ),
             const Divider(height: 1),
+            if (loadFailed)
+              _LoadFailedBanner(
+                showsOldLocation: patientPoint != null,
+                retrying: _retrying,
+                onRetry: _retry,
+              ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, mapArea) => Stack(
@@ -76,8 +143,10 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
                             : 4,
                         minZoom: 3,
                         maxZoom: 19,
-                        onLongPress: (_, point) =>
-                            _showSaveZoneDialog(point, safeZone),
+                        onLongPress: loadFailed
+                            ? null
+                            : (_, point) =>
+                                  _showSaveZoneDialog(point, safeZone),
                       ),
                       children: [
                         if (!isDemoMode)
@@ -155,12 +224,11 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
                           tooltip: 'Center on patient',
                           backgroundColor: Colors.white,
                           foregroundColor: AppTheme.primaryColor,
-                          onPressed: () =>
-                              _mapController.move(patientPoint, 16),
+                          onPressed: () => _showOnMap(patientPoint),
                           child: const Icon(Icons.my_location_rounded),
                         ),
                       ),
-                    if (patientPoint == null && !isDemoMode)
+                    if (patientPoint == null && !isDemoMode && !loadFailed)
                       Center(
                         child: _MapMessage(
                           icon: Icons.location_searching_rounded,
@@ -174,15 +242,18 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
                     Positioned(
                       left: 12,
                       right: 12,
-                      bottom: 12,
-                      // Always leaves at least half of the map visible.
+                      bottom: 12 + tabBarSpace,
+                      // Always leaves at least half of the map that is above
+                      // the tab bar visible.
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          maxHeight: mapArea.maxHeight * 0.5,
+                          maxHeight: (mapArea.maxHeight - tabBarSpace) * 0.5,
                         ),
                         child: _ZoneCard(
+                          key: _zoneCardKey,
                           safeZone: safeZone,
                           hasSafeZone: hasSafeZone,
+                          loadFailed: loadFailed,
                           canUsePatientLocation: patientPoint != null,
                           onUsePatientLocation: patientPoint == null
                               ? null
@@ -430,21 +501,23 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.patient,
     required this.status,
-    required this.hasSafeZone,
+    required this.loadFailed,
+    required this.canEditZone,
     required this.onEditZone,
   });
 
   final PatientModel patient;
   final _LocationStatusView status;
-  final bool hasSafeZone;
+  final bool loadFailed;
+  final bool canEditZone;
   final VoidCallback onEditZone;
 
   @override
   Widget build(BuildContext context) {
     final lastSync = patient.lastSyncTime;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(20, 4, 12, 14),
+      color: AppTheme.backgroundLight,
       child: Row(
         children: [
           Container(
@@ -461,8 +534,11 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  patient.lastKnownLocationName,
+                  loadFailed
+                      ? "Couldn't load location"
+                      : patient.lastKnownLocationName,
                   style: const TextStyle(
+                    color: AppTheme.textPrimary,
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
                   ),
@@ -491,7 +567,7 @@ class _Header extends StatelessWidget {
               size: 26,
             ),
             tooltip: 'Safe zone',
-            onPressed: hasSafeZone ? onEditZone : null,
+            onPressed: canEditZone ? onEditZone : null,
           ),
         ],
       ),
@@ -603,16 +679,64 @@ class _MapMessage extends StatelessWidget {
   }
 }
 
+/// Says that loading failed, instead of looking like there is no location.
+class _LoadFailedBanner extends StatelessWidget {
+  const _LoadFailedBanner({
+    required this.showsOldLocation,
+    required this.retrying,
+    required this.onRetry,
+  });
+
+  final bool showsOldLocation;
+  final bool retrying;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: AppTheme.warningOrangeContainer,
+      padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text(
+            showsOldLocation
+                ? 'The map may be out of date.'
+                : 'Check the internet, then try again.',
+            style: const TextStyle(
+              color: AppTheme.warningOrange,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.warningOrange,
+            ),
+            onPressed: retrying ? null : onRetry,
+            child: Text(retrying ? 'Trying...' : 'Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ZoneCard extends StatefulWidget {
   const _ZoneCard({
+    super.key,
     required this.safeZone,
     required this.hasSafeZone,
+    required this.loadFailed,
     required this.canUsePatientLocation,
     required this.onUsePatientLocation,
   });
 
   final SafeZoneModel safeZone;
   final bool hasSafeZone;
+  final bool loadFailed;
   final bool canUsePatientLocation;
   final VoidCallback? onUsePatientLocation;
 
@@ -628,9 +752,13 @@ class _ZoneCardState extends State<_ZoneCard> {
   Widget build(BuildContext context) {
     final safeZone = widget.safeZone;
     final hasSafeZone = widget.hasSafeZone;
+    final loadFailed = widget.loadFailed;
     // With large text the details would cover the map, so they start closed.
-    // Setup instructions always stay open.
-    final expanded = !hasSafeZone || (_expanded ?? !usesLargeText(context));
+    // Setup instructions stay open, but are hidden when loading failed: the
+    // patient may already have a safe zone.
+    final expanded = hasSafeZone
+        ? _expanded ?? !usesLargeText(context)
+        : !loadFailed;
 
     return Card(
       elevation: 3,
@@ -654,8 +782,11 @@ class _ZoneCardState extends State<_ZoneCard> {
                             child: Text(
                               hasSafeZone
                                   ? safeZone.name
+                                  : loadFailed
+                                  ? "Couldn't load safe zone"
                                   : 'Safe zone not configured',
                               style: const TextStyle(
+                                color: AppTheme.textPrimary,
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -680,8 +811,8 @@ class _ZoneCardState extends State<_ZoneCard> {
                     if (expanded) ...[
                       Text(
                         hasSafeZone
-                            ? 'Radius: ${safeZone.radiusMeters.round()} m • '
-                                  'Long-press the map to move it.'
+                            ? 'Radius: ${safeZone.radiusMeters.round()} m'
+                                  '${loadFailed ? '' : ' • Long-press the map to move it.'}'
                             : 'An authorized caregiver must set Home. '
                                   'Long-press the map where the patient '
                                   'lives, or use their current location.',

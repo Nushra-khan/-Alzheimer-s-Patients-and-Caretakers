@@ -1,8 +1,11 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+import '../../app/app_chrome.dart';
 import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/app_state.dart';
@@ -13,6 +16,14 @@ class CaregiverShellScreen extends ConsumerWidget {
   const CaregiverShellScreen({super.key, required this.child});
 
   final Widget child;
+
+  static const _paths = [
+    '/caregiver/dashboard',
+    '/caregiver/location',
+    '/caregiver/alerts',
+    '/caregiver/schedules',
+    '/caregiver/profile',
+  ];
 
   int _selectedIndex(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
@@ -26,12 +37,41 @@ class CaregiverShellScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final careData = ref.watch(careBootstrapProvider);
+    final caregiver = ref.watch(currentCaregiverProvider);
     ref.watch(careRealtimeProvider);
     final activeAlertCount = ref
         .watch(alertsProvider)
         .where((alert) => alert.status == AlertStatus.active)
         .length;
     final selectedIndex = _selectedIndex(context);
+    final tabs = [
+      const GlassTab(
+        icon: CupertinoIcons.house,
+        selectedIcon: CupertinoIcons.house_fill,
+        label: 'Home',
+      ),
+      const GlassTab(
+        icon: CupertinoIcons.location,
+        selectedIcon: CupertinoIcons.location_fill,
+        label: 'Location',
+      ),
+      GlassTab(
+        icon: CupertinoIcons.bell,
+        selectedIcon: CupertinoIcons.bell_fill,
+        label: 'Alerts',
+        badgeCount: activeAlertCount,
+      ),
+      const GlassTab(
+        icon: CupertinoIcons.calendar,
+        selectedIcon: CupertinoIcons.calendar,
+        label: 'Schedule',
+      ),
+      const GlassTab(
+        icon: CupertinoIcons.person,
+        selectedIcon: CupertinoIcons.person_fill,
+        label: 'Profile',
+      ),
+    ];
 
     // Android Back: return to Home from other tabs; exit only from Home.
     return _OpenAlertsOnNotificationTap(
@@ -41,99 +81,31 @@ class CaregiverShellScreen extends ConsumerWidget {
           if (!didPop) context.go('/caregiver/dashboard');
         },
         child: Scaffold(
-          appBar: AppBar(
-            toolbarHeight: 72,
-            titleSpacing: 18,
-            title: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.asset(
-                    'assets/branding/memora_app_icon.png',
-                    width: 42,
-                    height: 42,
-                    fit: BoxFit.cover,
-                    semanticLabel: 'Memora',
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(child: _PatientSwitcher()),
-              ],
+          extendBody: true,
+          appBar: TabHeader(
+            title: tabs[selectedIndex].label,
+            subtitle: _PatientSwitcher(showDate: selectedIndex == 0),
+            trailing: HeaderProfileButton(
+              name: caregiver.name,
+              photoUrl: caregiver.photoUrl,
+              onTap: () => context.go('/caregiver/profile'),
             ),
-            actions: [
-              IconButton(
-                tooltip: activeAlertCount == 0
-                    ? 'No active alerts'
-                    : '$activeAlertCount active alerts',
-                onPressed: () => context.go('/caregiver/alerts'),
-                icon: Badge(
-                  isLabelVisible: activeAlertCount > 0,
-                  label: Text('$activeAlertCount'),
-                  backgroundColor: AppTheme.alertRed,
-                  child: const Icon(Icons.notifications_outlined),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
           ),
           body: careData.when(
             // Every tab except Profile shows the patient's data, so they show
             // the connect screen until a patient is linked.
             data: (status) =>
                 status == CareBootstrapStatus.needsPatient && selectedIndex != 4
-                ? const _ConnectPatientView()
+                ? const SafeArea(top: false, child: _ConnectPatientView())
                 : child,
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => _LoadErrorView(error: error),
+            error: (error, _) =>
+                SafeArea(top: false, child: _LoadErrorView(error: error)),
           ),
-          bottomNavigationBar: NavigationBar(
+          bottomNavigationBar: GlassTabBar(
+            tabs: tabs,
             selectedIndex: selectedIndex,
-            onDestinationSelected: (index) {
-              switch (index) {
-                case 0:
-                  context.go('/caregiver/dashboard');
-                  break;
-                case 1:
-                  context.go('/caregiver/location');
-                  break;
-                case 2:
-                  context.go('/caregiver/alerts');
-                  break;
-                case 3:
-                  context.go('/caregiver/schedules');
-                  break;
-                case 4:
-                  context.go('/caregiver/profile');
-                  break;
-              }
-            },
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.space_dashboard_outlined),
-                selectedIcon: Icon(Icons.space_dashboard_rounded),
-                label: 'Home',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.location_on_outlined),
-                selectedIcon: Icon(Icons.location_on_rounded),
-                label: 'Location',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.notifications_none_rounded),
-                selectedIcon: Icon(Icons.notifications_rounded),
-                label: 'Alerts',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.event_note_outlined),
-                selectedIcon: Icon(Icons.event_note_rounded),
-                label: 'Schedule',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded),
-                label: 'Profile',
-              ),
-            ],
+            onSelected: (index) => context.go(_paths[index]),
           ),
         ),
       ),
@@ -360,24 +332,29 @@ class _LoadErrorView extends ConsumerWidget {
 
 /// App bar title: "Memora", or a patient picker when the caregiver looks
 /// after more than one patient.
+/// The line under the header title: who is being cared for. With several
+/// patients it is also the menu for switching between them.
 class _PatientSwitcher extends ConsumerWidget {
-  const _PatientSwitcher();
+  const _PatientSwitcher({required this.showDate});
 
-  static const _titleStyle = TextStyle(
-    fontSize: 17,
-    fontWeight: FontWeight.w800,
-  );
+  /// Home already shows the patient's name, so it shows today's date here.
+  final bool showDate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final patients =
         ref.watch(accessiblePatientsProvider).valueOrNull ?? const [];
     if (patients.length < 2) {
-      return const Text(
-        'Memora',
+      final patient = ref.watch(patientProvider);
+      final showName =
+          !showDate && patient.id.isNotEmpty && patient.name.isNotEmpty;
+      return Text(
+        showName
+            ? 'Caring for ${patient.name}'
+            : DateFormat('EEEE, d MMMM').format(DateTime.now()),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: _titleStyle,
+        style: tabHeaderSubtitleStyle,
       );
     }
     final currentId = ref.watch(patientProvider).id;
@@ -398,29 +375,31 @@ class _PatientSwitcher extends ConsumerWidget {
             child: Text(patient.name),
           ),
       ],
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Caring for',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+      child: ConstrainedBox(
+        // Easy to tap, even though the text is small.
+        constraints: const BoxConstraints(minHeight: 36),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                'Caring for ${current.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tabHeaderSubtitleStyle.copyWith(
+                  color: AppTheme.primaryDark,
+                  fontWeight: FontWeight.w700,
                 ),
-                Text(
-                  current.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _titleStyle,
-                ),
-              ],
+              ),
             ),
-          ),
-          const Icon(Icons.expand_more_rounded),
-        ],
+            const SizedBox(width: 4),
+            const Icon(
+              CupertinoIcons.chevron_down,
+              size: 14,
+              color: AppTheme.primaryDark,
+            ),
+          ],
+        ),
       ),
     );
   }

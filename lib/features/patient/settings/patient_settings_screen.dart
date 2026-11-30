@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../app/app_chrome.dart';
 import '../../../app/theme.dart';
-import '../../../core/location/location_permission.dart';
 import '../../../core/providers/app_state.dart';
+import '../../legal/legal.dart';
+import '../location_disclosure.dart';
 import '../../profile/account_settings_section.dart';
 import '../../profile/profile_avatar.dart';
 
@@ -13,21 +15,22 @@ class PatientSettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDemo = ref.watch(careRepositoryProvider) == null;
     final patient = ref.watch(patientProvider);
     final caregivers = ref.watch(caregiversProvider);
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          padding: tabContentPadding(context),
           children: [
             // Profile Card Header
             Card(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
-              elevation: 2,
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: Row(
@@ -45,6 +48,7 @@ class PatientSettingsScreen extends ConsumerWidget {
                           Text(
                             patient.name,
                             style: const TextStyle(
+                              color: AppTheme.textPrimary,
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
                             ),
@@ -158,7 +162,9 @@ class PatientSettingsScreen extends ConsumerWidget {
                   horizontal: 16,
                   vertical: 8,
                 ),
-                value: patient.locationSharingEnabled,
+                value:
+                    patient.locationSharingEnabled &&
+                    (isDemo || ref.watch(locationConsentProvider) == true),
                 activeThumbColor: AppTheme.primaryColor,
                 title: const Text(
                   'Share location',
@@ -170,25 +176,12 @@ class PatientSettingsScreen extends ConsumerWidget {
                 ),
                 onChanged: (val) async {
                   if (val) {
-                    final access = await requestLocationAccess();
-                    final help = locationAccessHelp(access);
-                    if (help != null) {
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          SnackBar(
-                            content: Text(help.message),
-                            duration: const Duration(seconds: 8),
-                            action: SnackBarAction(
-                              label: 'Open settings',
-                              onPressed: () => help.openSettings(),
-                            ),
-                          ),
-                        );
-                      return;
-                    }
+                    if (!await agreeToShareLocation(context, ref)) return;
+                  } else {
+                    // Stops updates from this phone at once, even offline.
+                    await ref.read(locationConsentProvider.notifier).withdraw();
                   }
+                  if (!context.mounted) return;
                   try {
                     await ref
                         .read(patientProvider.notifier)
@@ -290,6 +283,8 @@ class PatientSettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 24),
 
+            const LegalSection(),
+            const SizedBox(height: 24),
             const AccountSettingsSection(),
             const SizedBox(height: 32),
           ],

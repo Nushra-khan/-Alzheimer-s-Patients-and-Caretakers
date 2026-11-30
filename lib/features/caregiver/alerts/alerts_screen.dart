@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../app/app_chrome.dart';
 import '../../../app/theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/app_state.dart';
@@ -25,12 +26,13 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             // Status Filter Chips Header
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              color: Colors.white,
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+              color: AppTheme.backgroundLight,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -93,8 +95,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                 ),
               ),
             ),
-            const Divider(height: 1),
-
             // Alerts Feed List
             Expanded(
               child: filteredAlerts.isEmpty
@@ -119,7 +119,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.all(16),
+                      padding: tabContentPadding(context),
                       itemCount: filteredAlerts.length,
                       itemBuilder: (ctx, index) {
                         final alert = filteredAlerts[index];
@@ -258,6 +258,7 @@ class _AlertCard extends StatelessWidget {
                       Text(
                         alert.title,
                         style: const TextStyle(
+                          color: AppTheme.textPrimary,
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
                         ),

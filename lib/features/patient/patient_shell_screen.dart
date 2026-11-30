@@ -1,16 +1,19 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_chrome.dart';
 import '../../app/theme.dart';
 import '../../core/providers/app_state.dart';
-import '../profile/profile_avatar.dart';
 import '../auth/auth_service.dart';
 
 class PatientShellScreen extends ConsumerWidget {
   const PatientShellScreen({super.key, required this.child});
 
   final Widget child;
+
+  static const _paths = ['/patient/today', '/patient/sos', '/patient/settings'];
 
   int _selectedIndex(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
@@ -37,125 +40,68 @@ class PatientShellScreen extends ConsumerWidget {
         if (!didPop) context.go('/patient/today');
       },
       child: Scaffold(
-        appBar: AppBar(
-          toolbarHeight: 72,
-          titleSpacing: 18,
-          title: Row(
+        extendBody: true,
+        // The patient's own name and photo help them recognise their app.
+        appBar: TabHeader(
+          title: patient.name.isEmpty ? 'Memora' : patient.name,
+          subtitle: Row(
             children: [
-              // The patient's own photo helps them recognise their app;
-              // the Memora icon is used until a photo is added.
-              if (patient.photoUrl.isNotEmpty)
-                ProfileAvatar(
-                  name: patient.name,
-                  photoUrl: patient.photoUrl,
-                  radius: 21,
-                )
-              else
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.asset(
-                    'assets/branding/memora_app_icon.png',
-                    width: 42,
-                    height: 42,
-                    fit: BoxFit.cover,
-                    semanticLabel: 'Memora',
-                  ),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: patient.isDeviceOnline
+                      ? AppTheme.successGreen
+                      : AppTheme.textSecondary,
+                  shape: BoxShape.circle,
                 ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      patient.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: patient.isDeviceOnline
-                                ? AppTheme.successGreen
-                                : AppTheme.textSecondary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            patient.lastSyncTime == null
-                                ? 'Never synced'
-                                : 'Synced ${_formatTimeAgo(patient.lastSyncTime!)}',
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  patient.lastSyncTime == null
+                      ? 'Never synced'
+                      : 'Synced ${_formatTimeAgo(patient.lastSyncTime!)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tabHeaderSubtitleStyle,
                 ),
               ),
             ],
           ),
-          actions: [
-            if (selectedIndex != 2)
-              IconButton(
-                tooltip: 'Settings',
-                onPressed: () => context.go('/patient/settings'),
-                icon: const Icon(Icons.settings_outlined),
-              ),
-            const SizedBox(width: 8),
-          ],
+          trailing: HeaderProfileButton(
+            name: patient.name,
+            photoUrl: patient.photoUrl,
+            onTap: () => context.push('/patient/profile-details'),
+          ),
         ),
         body: careData.when(
           data: (_) => child,
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => _LoadErrorView(error: error),
+          error: (error, _) =>
+              SafeArea(top: false, child: _LoadErrorView(error: error)),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: selectedIndex,
-          onDestinationSelected: (index) {
-            switch (index) {
-              case 0:
-                context.go('/patient/today');
-                break;
-              case 1:
-                context.go('/patient/sos');
-                break;
-              case 2:
-                context.go('/patient/settings');
-                break;
-            }
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.today_outlined),
-              selectedIcon: Icon(Icons.today_rounded),
+        bottomNavigationBar: GlassTabBar(
+          tabs: const [
+            GlassTab(
+              icon: CupertinoIcons.sun_max,
+              selectedIcon: CupertinoIcons.sun_max_fill,
               label: 'Today',
             ),
-            NavigationDestination(
-              icon: Icon(Icons.sos_outlined, color: AppTheme.alertRed),
-              selectedIcon: Icon(Icons.sos_rounded, color: AppTheme.alertRed),
+            GlassTab(
+              icon: Icons.sos_rounded,
+              selectedIcon: Icons.sos_rounded,
               label: 'SOS',
+              isEmergency: true,
             ),
-            NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings_rounded),
+            GlassTab(
+              icon: CupertinoIcons.gear_alt,
+              selectedIcon: CupertinoIcons.gear_alt_fill,
               label: 'Settings',
             ),
           ],
+          selectedIndex: selectedIndex,
+          onSelected: (index) => context.go(_paths[index]),
         ),
       ),
     );
@@ -217,4 +163,3 @@ class _LoadErrorView extends ConsumerWidget {
     );
   }
 }
-

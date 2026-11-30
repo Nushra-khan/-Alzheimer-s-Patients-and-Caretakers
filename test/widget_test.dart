@@ -419,10 +419,8 @@ void main() {
       ),
     );
 
-    expect(find.text('UNKNOWN'), findsOneWidget);
-    expect(find.text('Location status unavailable'), findsOneWidget);
-    expect(find.text('INSIDE'), findsNothing);
-    expect(find.textContaining('Inside safe zone'), findsNothing);
+    expect(find.text('Phone is offline'), findsOneWidget);
+    expect(find.text('Inside the safe zone'), findsNothing);
   });
 
   testWidgets('tapping a selected alert filter returns to all alerts', (

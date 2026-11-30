@@ -52,7 +52,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF7F3FF),
+        backgroundColor: AppTheme.backgroundLight,
         title: const Text('Reset password'),
         leading: IconButton(
           tooltip: 'Back to login',

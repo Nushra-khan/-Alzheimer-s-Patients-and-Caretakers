@@ -33,6 +33,19 @@ class AppConfig {
       firebaseMessagingSenderId.trim().isNotEmpty &&
       firebaseProjectId.trim().isNotEmpty;
 
+  /// Shown in the privacy policy and terms. The name should match the
+  /// developer name on Google Play. All three are public.
+  static const publisherName = String.fromEnvironment('PUBLISHER_NAME');
+  static const supportEmail = String.fromEnvironment('SUPPORT_EMAIL');
+  static const legalEffectiveDate = String.fromEnvironment(
+    'LEGAL_EFFECTIVE_DATE',
+  );
+
+  static bool get hasLegalDetails =>
+      publisherName.trim().isNotEmpty &&
+      supportEmail.trim().isNotEmpty &&
+      legalEffectiveDate.trim().isNotEmpty;
+
   static bool get hasSupabaseConfiguration =>
       supabaseUrl.trim().isNotEmpty && supabasePublishableKey.trim().isNotEmpty;
 
