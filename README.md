@@ -30,37 +30,79 @@ follow-up.
 > diagnostic product, or replacement for professional care. Do not rely on it
 > as the only way to contact emergency services.
 
+> [!WARNING]
+> Memora is in development and not ready for real patients. Push notifications
+> need extra setup, the privacy policy and terms are drafts, and Google Play may
+> not allow its location features. Read [the Google Play guide](docs/PLAY_STORE.md)
+> before planning a release.
+
 ## 💜 What is implemented
 
 ### Patient experience
 
-- Email/password sign-up and login
-- Google sign-in through Supabase Auth
-- Daily medication schedule with dose reporting
-- Daily routines with completion tracking
-- SOS alert creation
-- Optional location sharing
-- Caregiver invitation creation
-- Account settings and sign-out
+- Email/password and Google sign-in
+- Today's medicines, with taken, skipped and undo
+- Daily routines, and reminders for medicines and routines on the phone
+- SOS alerts, plus quick calls and texts to emergency contacts
+- A Medical ID to show someone who is helping
+- A profile with a photo and health details
+- Optional location sharing, with a clear explanation first. Location is never
+  collected until the patient agrees on that phone, and a notification shows
+  while it is being shared.
+- Invitation codes for caregivers, and the option to remove their access
 
 ### Caregiver experience
 
-- Secure connection to a patient using an invitation code
-- Patient status dashboard
-- Medication and routine overview
-- Medication schedule creation
-- Alert acknowledgement and resolution
-- Shared-location and safe-zone view
-- Safe-zone radius updates
-- Caregiver profile and emergency-contact view
+- Connect to one or more patients with invitation codes, and switch between them
+- A simple Home screen with urgent alerts, one clear status, battery level, and
+  the medicines that need attention
+- A map with the patient's last location, 12-hour trail and safe zone, and a
+  **Retry** button when the location cannot be loaded
+- Alerts for SOS, missed doses, leaving the safe zone, an offline phone and low
+  battery, with acknowledge and resolve actions
+- Medicines with chosen days, times and end dates, plus routines and 7 days of
+  dose history
+- Patient health details, emergency contacts, and the caregiver's own profile
+- Push notification code for Android, with setup checks and a test alert. It
+  **does not send anything until it is set up**; see [Push notifications](#push-notifications).
+
+### Design and accessibility
+
+- A floating, frosted tab bar, large page titles, and the user's profile picture
+  in the header
+- Lavender theme based on the Memora icon. Android uses the bundled Inter font;
+  iOS is set up to use its system font.
+- Layouts for large text. Tests check the main screens for cut-off content and
+  split words up to 2x text size, and for contrast at normal text size.
+- Status is always written in words as well as shown with color, and SOS is
+  always red
+
+### Privacy and safety
+
+- Draft privacy policy and terms, available before and after login
+- Agreement to both when creating an account. This is **not saved on the server
+  yet**, and existing users are not asked.
+- Location agreement saved on the phone for each user. Withdrawing it stops
+  location updates from that phone.
+- Account deletion in the app, and a tool that builds a public page for
+  deletion requests
+- Android backups turned off for Memora's private app data
+
+> [!NOTE]
+> **Updating an older version:** location sharing pauses until the patient opens
+> **Today > Review**, taps **I agree**, and allows location if Android asks.
+> Until then, caregivers get no new locations, battery levels or safe-zone
+> alerts from that phone. SOS still works, but does not send a new location.
 
 ### Platform and data
 
-- Supabase Authentication and PostgreSQL persistence
+- Supabase Authentication, PostgreSQL storage, and private profile photos
 - Row Level Security policies for patient/caregiver access
-- Realtime refreshes for patient, medication, routine, location, and alert data
-- Database-backed invitation, SOS, dose, routine, and safe-zone actions
-- Separate debug fallback data when Supabase configuration is omitted
+- Realtime updates while the app is open
+- Trusted database functions for care actions and alerts
+- Checks every 5 minutes for missed doses and offline phones, when `pg_cron` is
+  available
+- Sample data in debug builds when Supabase is not configured
 - Android and iOS app icons and OAuth callback handling
 
 ## ✨ Technology
@@ -70,7 +112,9 @@ follow-up.
 | Client | Flutter and Dart |
 | State management | Riverpod |
 | Navigation | GoRouter |
-| Backend | Supabase Auth, PostgreSQL, PostGIS, and Realtime |
+| Backend | Supabase Auth, PostgreSQL, PostGIS, Storage, Realtime, and Edge Functions |
+| Maps and location | flutter_map, OpenStreetMap tiles, and Geolocator |
+| Notifications | Local reminders; Firebase Cloud Messaging for caregiver alerts (setup required) |
 | Security | Supabase Row Level Security and database functions |
 | Tests | Flutter test |
 
@@ -78,28 +122,43 @@ follow-up.
 
 ```text
 lib/
-  app/                    Theme and routing
+  app/                    Theme, routing, header, and tab bar
   core/
     config/               Build-time configuration
+    location/             Location permission, agreement, and tracking
     models/               Domain models
+    photos/               Profile photo picker
     providers/            Session and care state
+    push/                 Caregiver push notifications
+    reminders/            Medicine and routine reminders
     repositories/         Repository contract and Supabase implementation
   features/
-    auth/                 Login and sign-up
-    patient/              Today, SOS, and settings
-    caregiver/            Dashboard, location, alerts, schedules, and profile
+    auth/                 Login, sign-up, role choice, and password reset
+    caregiver/            Home, location, alerts, schedules, and profile
+    legal/                Privacy policy, terms, and agreement
+    patient/              Today, SOS, settings, and location explanation
+    profile/              Patient profile, Medical ID, and account settings
 supabase/
-  migrations/             Schema, RLS policies, functions, and persisted actions
-assets/branding/          Memora icon assets
-test/                     Provider and widget tests
+  functions/              Edge Function that sends push notifications
+  migrations/             Schema, RLS policies, and trusted functions
+  seed/                   Optional demo accounts, for test projects only
+assets/
+  branding/               Memora icons and images
+  fonts/                  Inter font and its license
+  legal/                  Draft privacy policy and terms
+docs/PLAY_STORE.md        Google Play guide and open risks
+tool/                     Legal page and Google Play build tools
+test/                     Unit, widget, accessibility, and consent tests
 ```
 
 ## 🛠️ Prerequisites
 
-- Flutter SDK compatible with Dart `^3.12.2`
+- Flutter with Dart `^3.12.2`. The current Android setup was built with
+  Flutter 3.50.1, Gradle 9.5.0 and Android Gradle Plugin 9.1.1.
 - Android Studio or Xcode for mobile builds
 - A Supabase project
-- Node.js/npm for running the Supabase CLI with `npx`
+- Node.js/npm for the Supabase CLI and the legal page tool
+- PowerShell for the Google Play build tool
 - Windows Developer Mode when building Flutter plugins on Windows
 
 Verify the local toolchain:
@@ -108,6 +167,8 @@ Verify the local toolchain:
 flutter doctor
 flutter pub get
 ```
+
+<a id="supabase-setup"></a>
 
 ## 🟣 Supabase setup
 
@@ -121,16 +182,25 @@ role key in the Flutter app or commit it to source control.
    npx supabase@latest link --project-ref YOUR_PROJECT_REF
    ```
 
-2. Check the pending migrations, then apply them:
+2. Check the pending migrations, then apply them.
+
+   > [!CAUTION]
+   > If any migrations were run by hand in the SQL Editor, the Supabase CLI does
+   > not know about them, and `db push` may try to run them again. Compare
+   > `migration list` with the actual database and fix the migration history
+   > first. Check what each pending migration does, and back up any database
+   > that has real data.
 
    ```console
+   npx supabase@latest migration list
    npx supabase@latest db push --dry-run
    npx supabase@latest db push
    npx supabase@latest migration list
    ```
 
    The remote column in `migration list` should contain every local migration
-   from `0001` through `0023`.
+   from `0001` through `0024`. Migration `0024` prepares the database for push
+   notifications, but does not set them up by itself.
 
 3. Check the resulting database schema:
 
@@ -141,6 +211,13 @@ role key in the Flutter app or commit it to source control.
 4. In the Supabase dashboard, copy the project URL and the public publishable
    key from the project's API settings. Do not use the secret or service-role
    key.
+
+### Demo accounts (test projects only)
+
+To try the app with a linked patient and caregiver, run
+`supabase/seed/demo_users.sql` once in the SQL Editor of a **test** project.
+The login details are in that file and are public, so never use these accounts
+in a project with real users. Remove them with `demo_users_cleanup.sql`.
 
 ## ⚙️ App configuration
 
@@ -155,6 +232,18 @@ environment values are not accidentally committed.
   "GOOGLE_WEB_CLIENT_ID": "YOUR_WEB_CLIENT_ID.apps.googleusercontent.com"
 }
 ```
+
+| Optional setting | Used for |
+| --- | --- |
+| `GOOGLE_WEB_CLIENT_ID` | Native Google sign-in on Android |
+| `CARE_TIMEZONE` | Care schedule time zone (default: `Asia/Kolkata`) |
+| `FIREBASE_*` | Caregiver push notifications |
+| `PUBLISHER_NAME`, `SUPPORT_EMAIL`, `LEGAL_EFFECTIVE_DATE` | Details shown publicly in the policy and terms. Until all three are set, both are marked as drafts. |
+
+Google Play builds also need `PRIVACY_POLICY_URL` and `ACCOUNT_DELETION_URL`.
+
+**Never put a private key, service-role key, access token or password in these
+files.** Git ignores them, but their values can end up inside the app.
 
 Run Memora on a connected device:
 
@@ -204,7 +293,14 @@ Run the web build on a fixed port so it matches the redirect URL:
 flutter run -d chrome --web-port 3000 --dart-define-from-file=config/staging.json
 ```
 
+<a id="push-notifications"></a>
+
 ## 🔔 Push notifications (caregivers, Android)
+
+> [!IMPORTANT]
+> The code is included, but alerts are not sent until every step below is done
+> and tested on real phones. Until then, caregivers must keep Memora open to see
+> alerts.
 
 Alerts are queued in `notification_outbox` by the database. The
 `send-notifications` Edge Function sends them through Firebase Cloud
@@ -229,7 +325,8 @@ and the rest of the app works as before.
 2. In **Project settings > Service accounts**, generate a private key. Keep
    this file private; it never goes in the app or in Git.
 
-3. Apply the migration and deploy the function:
+3. Follow the migration checks in [Supabase setup](#supabase-setup), then apply
+   migration `0024` and deploy the function:
 
    ```console
    npx supabase@latest db push
@@ -260,21 +357,56 @@ Run these checks before opening a pull request or creating a release:
 
 ```console
 dart format --output=none --set-exit-if-changed lib test
-flutter analyze
+flutter analyze --no-fatal-infos
 flutter test
 ```
 
-Build an Android APK with staging configuration:
+Errors and warnings must be fixed. Informational notices, such as Flutter's
+deprecation messages, do not fail the check.
+
+The tests cover care actions, alerts, location agreement, map behavior, legal
+pages, large text, contrast and navigation. They do not replace testing on real
+phones or testing the database's access rules.
+
+## 📦 Android builds
+
+### Test on a phone
 
 ```console
 flutter build apk --release --dart-define-from-file=config/staging.json
 ```
 
-For Google Play, create an app bundle instead:
+This APK is signed with the debug key of the computer that builds it. It is for
+testing, not for Google Play. To update the app without uninstalling it, build
+every test version with the same key.
 
-```console
-flutter build appbundle --release --dart-define-from-file=config/production.json
-```
+### Google Play
+
+**Read [docs/PLAY_STORE.md](docs/PLAY_STORE.md) first.** Google's policy on
+tracking adults may not allow Memora, and an organization account may be
+required. Having a signed build does not mean Google will approve the app.
+
+1. Have the policy and terms reviewed, then complete `config/production.json`.
+2. Build the public legal pages, put them on a public website, and add their
+   addresses to the config:
+
+   ```console
+   node tool/build_legal_site.mjs config/production.json
+   ```
+
+3. Raise the number after `+` in the `version:` line of `pubspec.yaml`.
+4. Build the signed app bundle:
+
+   ```console
+   powershell -ExecutionPolicy Bypass -File tool\build_play_release.ps1 -KeyProperties "C:\PRIVATE\memora-upload-key.properties"
+   ```
+
+   This checks the required settings and public pages before building. Do not
+   run `flutter build appbundle` directly for Google Play: it skips these
+   checks and, without the upload key settings, signs with the debug key.
+
+Keep the upload key and its settings file outside the project, and back them up
+in two safe, private places. Never commit or share them.
 
 ## 🗄️ Database migrations
 
@@ -303,6 +435,7 @@ flutter build appbundle --release --dart-define-from-file=config/production.json
 | `0021_low_battery_alerts.sql` | Alerts caregivers when the patient's phone battery drops to 15% or lower |
 | `0022_location_trail.sql` | Returns the patient's recent positions so caregivers can see where they have been |
 | `0023_medication_weekdays.sql` | Lets medicines run on chosen weekdays and stop on an end date; dose creation follows them |
+| `0024_push_notifications.sql` | Saves caregiver notification tokens and prepares queued alerts for sending, with retries and a record of each attempt |
 
 Never edit a migration that has already been applied to a shared environment.
 Create a new numbered migration for every schema or policy change.
@@ -311,16 +444,31 @@ Create a new numbered migration for every schema or policy change.
 
 Before distributing Memora to real users:
 
-- Apply and verify all migrations in a dedicated production Supabase project.
-- Confirm RLS policies using separate patient and caregiver test accounts.
-- Configure production Google OAuth credentials and redirect URLs.
-- Add production Android signing and iOS distribution configuration.
-- Replace the placeholder package/bundle identifiers where required.
-- Add crash reporting, operational monitoring, and a support contact.
-- Implement and verify push-notification delivery for background alerts.
-- Complete privacy, consent, data-retention, account-deletion, and incident-response policies.
-- Test accessibility, offline/error states, and the full SOS workflow on real devices.
-- Perform a security review before handling real health or precise-location data..
+- [ ] Get answers from Google Play about its tracking policy, the monitoring
+      flag and the account type needed.
+- [ ] Choose the publisher and a public support email, and have a lawyer review
+      the policy, terms and consent by people with dementia.
+- [ ] Save each person's agreement on the server, and ask existing users to agree.
+- [ ] Decide how long to keep location history and technical records. Neither is
+      deleted automatically. Account deletion removes a patient's location
+      history, but some technical records remain.
+- [ ] Publish the privacy and account deletion pages, and decide who handles
+      requests.
+- [ ] Apply and verify all migrations in a separate production Supabase project.
+      Test access rules, backups and account deletion.
+- [ ] Replace any exposed Firebase service account key, then set up and test
+      push notifications with the app open, in the background and closed.
+- [ ] Set up Google sign-in for production, including the SHA-1 values of both
+      the upload key and Google's app signing key.
+- [ ] Choose a map provider that suits the expected number of users.
+- [ ] Add crash reporting, monitoring, support, and a plan for serious problems.
+- [ ] Test accessibility, offline use, location and the full SOS process on
+      real phones.
+- [ ] Complete a security review before handling real health or location data.
+- [ ] For iOS, add signing, the required privacy messages, push notification
+      support if needed, and tests on real iPhones.
+
+See [docs/PLAY_STORE.md](docs/PLAY_STORE.md) for the full Google Play checklist.
 
 For the broader scope, architecture decisions, and release gates, see
 [PLAN.md](PLAN.md).
@@ -329,3 +477,6 @@ For the broader scope, architecture decisions, and release gates, see
 
 No open-source license has been declared. Unless a license is added, the source
 code remains under its existing copyright terms.
+
+The bundled Inter font has its own license, the
+[SIL Open Font License 1.1](assets/fonts/Inter-LICENSE.txt).
