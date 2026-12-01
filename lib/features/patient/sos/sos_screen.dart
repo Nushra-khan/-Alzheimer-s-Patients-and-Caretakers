@@ -7,6 +7,7 @@ import '../../../app/app_chrome.dart';
 import '../../../app/theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/app_state.dart';
+import '../../../core/sos/sos_outbox.dart';
 
 class SosScreen extends ConsumerStatefulWidget {
   const SosScreen({super.key});
@@ -19,18 +20,16 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   bool _isCountingDown = false;
   int _countdownSeconds = 5;
   Timer? _timer;
-  bool _alertSent = false;
-  DateTime? _alertSentTime;
 
-  /// The SOS alert just sent, so the screen can show when a caregiver
+  /// The SOS sent while this screen is open, so it can show when a caregiver
   /// responds (alerts refresh live).
-  String? _sentAlertId;
+  SentSos? _sent;
 
   void _startSosCountdown() {
     setState(() {
       _isCountingDown = true;
       _countdownSeconds = 5;
-      _alertSent = false;
+      _sent = null;
     });
 
     _timer?.cancel();
@@ -61,33 +60,53 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   }
 
   Future<void> _triggerFinalSos() async {
-    final patient = ref.read(patientProvider);
-    try {
-      await ref
-          .read(alertsProvider.notifier)
-          .triggerSOSAlert(patientId: patient.id, patientName: patient.name);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _isCountingDown = false);
-      await _showSosFailedDialog();
-      return;
-    }
-    _sentAlertId = ref
-        .read(alertsProvider)
-        .where((alert) => alert.type == AlertType.sos)
-        .firstOrNull
-        ?.id;
-
-    // Send a fresh location right away so caregivers can find the patient.
-    final tracker = ref.read(locationTrackerProvider);
-    if (tracker != null) unawaited(tracker.sendNow());
-
-    if (!mounted) return;
+    // From here the SOS can no longer be stopped, so hide the cancel button.
     setState(() {
       _isCountingDown = false;
-      _alertSent = true;
-      _alertSentTime = DateTime.now();
+      _sent = null;
     });
+    await ref
+        .read(sosOutboxProvider.notifier)
+        .trigger(patientId: ref.read(patientProvider).id);
+  }
+
+  Future<void> _confirmStopTrying() async {
+    final stop = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Stop sending this SOS?'),
+        content: const Text(
+          'Memora will stop trying to send it. If it has already reached your '
+          'caregivers, they will still see it.',
+          style: TextStyle(fontSize: 16, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Stop sending'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep trying'),
+          ),
+        ],
+      ),
+    );
+    if (stop != true || !mounted) return;
+    final stopped = await ref.read(sosOutboxProvider.notifier).cancel();
+    if (!mounted) return;
+    final delivery = ref.read(sosOutboxProvider);
+    // If it was sent in the meantime, the screen already says so.
+    if (!stopped && delivery.pending == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          stopped
+              ? 'Memora stopped sending the SOS'
+              : 'Memora is trying to send it right now. Try again in a moment.',
+        ),
+      ),
+    );
   }
 
   /// Opens the phone's messaging app with a help message addressed to the
@@ -100,7 +119,11 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     ];
     if (numbers.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No emergency contacts are saved yet.')),
+        const SnackBar(
+          content: Text(
+            'No emergency contacts are available. Use your Phone app to call.',
+          ),
+        ),
       );
       return;
     }
@@ -119,38 +142,16 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     }
   }
 
-  Future<void> _showSosFailedDialog() {
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(
-          Icons.wifi_off_rounded,
-          color: AppTheme.alertRed,
-          size: 40,
-        ),
-        title: const Text('SOS could not be sent'),
-        content: const Text(
-          'There may be no internet. Send a text message to your emergency '
-          'contacts, or call them below.',
-          style: TextStyle(fontSize: 16, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Close'),
-          ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.alertRed),
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              _textContacts();
-            },
-            icon: const Icon(Icons.sms_rounded),
-            label: const Text('Text contacts'),
-          ),
-        ],
-      ),
+  Future<void> _openDialer() async {
+    final opened = await launchUrl(
+      Uri.parse('tel:'),
+      mode: LaunchMode.externalApplication,
     );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Open your Phone app to call someone.')),
+      );
+    }
   }
 
   @override
@@ -162,11 +163,20 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   @override
   Widget build(BuildContext context) {
     final emergencyContacts = ref.watch(emergencyContactsProvider);
-    final sentAlert = _sentAlertId == null
+    final delivery = ref.watch(sosOutboxProvider);
+    ref.listen(sosOutboxProvider, (previous, next) {
+      // Also shows an SOS that was sent later, after the first try failed.
+      if (next.lastSent != null && next.lastSent != previous?.lastSent) {
+        setState(() => _sent = next.lastSent);
+      }
+    });
+    final pending = delivery.pending;
+    final sent = _sent;
+    final sentAlert = sent == null
         ? null
         : ref
               .watch(alertsProvider)
-              .where((alert) => alert.id == _sentAlertId)
+              .where((alert) => alert.id == sent.alertId)
               .firstOrNull;
     final caregiverResponded =
         sentAlert != null && sentAlert.status != AlertStatus.active;
@@ -283,7 +293,15 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                           ),
                         ),
                       ),
-                    ] else if (_alertSent) ...[
+                    ] else if (pending != null) ...[
+                      _PendingSosStatus(
+                        delivery: delivery,
+                        pressedAt: _formatTimestamp(pending.occurredAt),
+                        onText: _textContacts,
+                        onSendNow: _triggerFinalSos,
+                        onStop: _confirmStopTrying,
+                      ),
+                    ] else if (sent != null) ...[
                       // Sent Status UI
                       Container(
                         width: 190,
@@ -313,7 +331,11 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Sent at ${_formatTimestamp(_alertSentTime!)}',
+                        sent.sentAt.difference(sent.occurredAt).inMinutes < 1
+                            ? 'Sent at ${_formatTimestamp(sent.sentAt)}'
+                            : 'You asked for help at '
+                                  '${_formatTimestamp(sent.occurredAt)}.\n'
+                                  'Sent at ${_formatTimestamp(sent.sentAt)}.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 15,
@@ -433,6 +455,16 @@ class _SosScreenState extends ConsumerState<SosScreen> {
               ),
               const SizedBox(height: 14),
 
+              // Contacts cannot be loaded if Memora was opened offline.
+              if (emergencyContacts.isEmpty)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 56),
+                  ),
+                  onPressed: _openDialer,
+                  icon: const Icon(Icons.dialpad_rounded),
+                  label: const Text('Open Phone app'),
+                ),
               ...emergencyContacts.map(
                 (contact) => Container(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -459,7 +491,12 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   }
 
   String _formatTimestamp(DateTime dt) {
-    return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    final time =
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    // An SOS saved on the phone can be from an earlier day.
+    return DateUtils.isSameDay(dt, DateTime.now())
+        ? time
+        : '$time on ${dt.day}/${dt.month}';
   }
 }
 
@@ -534,6 +571,97 @@ class _CallContactTile extends StatelessWidget {
         context,
       ).showSnackBar(const SnackBar(content: Text('Unable to call')));
     }
+  }
+}
+
+/// Shown until the server confirms the SOS. Never suggests that help is
+/// coming, because caregivers may not know yet.
+class _PendingSosStatus extends StatelessWidget {
+  const _PendingSosStatus({
+    required this.delivery,
+    required this.pressedAt,
+    required this.onText,
+    required this.onSendNow,
+    required this.onStop,
+  });
+
+  final SosDelivery delivery;
+  final String pressedAt;
+  final VoidCallback onText;
+  final VoidCallback onSendNow;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = delivery.failed;
+    return Column(
+      children: [
+        if (failed)
+          const Icon(Icons.wifi_off_rounded, size: 72, color: AppTheme.alertRed)
+        else
+          const SizedBox(
+            width: 72,
+            height: 72,
+            child: CircularProgressIndicator(
+              strokeWidth: 6,
+              color: AppTheme.alertRed,
+            ),
+          ),
+        const SizedBox(height: 20),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            failed ? 'SOS not sent yet' : 'Sending SOS...',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.alertRed,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          failed
+              ? 'You asked for help at $pressedAt. Your caregivers may not '
+                    'know yet.\n\nCall or text someone now. Keep Memora open, '
+                    'and it will keep trying.'
+              : 'If you need help right now, call or text someone.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 17,
+            height: 1.4,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.alertRed,
+            minimumSize: const Size(double.infinity, 56),
+          ),
+          onPressed: onText,
+          icon: const Icon(Icons.sms_rounded),
+          label: const Text('Text my contacts'),
+        ),
+        if (failed) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 56),
+            ),
+            onPressed: delivery.sending ? null : onSendNow,
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(delivery.sending ? 'Trying now...' : 'Try again now'),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: delivery.sending ? null : onStop,
+            child: const Text('Stop sending'),
+          ),
+        ],
+      ],
+    );
   }
 }
 
