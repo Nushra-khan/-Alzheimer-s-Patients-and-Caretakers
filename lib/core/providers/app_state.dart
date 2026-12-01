@@ -14,6 +14,7 @@ import '../reminders/reminder_service.dart';
 import '../models/models.dart';
 import '../repositories/care_repository.dart';
 import '../repositories/supabase_care_repository.dart';
+import '../sos/sos_outbox.dart';
 
 final careRepositoryProvider = Provider<CareRepository?>((ref) {
   if (!AppConfig.hasSupabaseConfiguration) return null;
@@ -124,8 +125,10 @@ class SessionNotifier extends StateNotifier<AppSession> {
 
   /// Deletes the account on the server, then signs out on this phone.
   Future<void> deleteAccount() async {
+    final userId = _currentUserId;
     await PushService.instance.stop();
     await _configuredAuth.deleteAccount();
+    if (userId != null) await SosOutbox.clearSaved(userId);
     if (!kIsWeb) unawaited(runReminderTask(ReminderService.instance.clear));
     state = const AppSession.signedOut();
   }
@@ -788,46 +791,25 @@ class AlertNotifier extends StateNotifier<List<AlertModel>> {
 
   final CareRepository? _repository;
 
-  /// The SOS that has not been confirmed by the backend yet. Pressing SOS
-  /// again after a failure retries the same alert instead of creating another.
-  ({String patientId, String key, DateTime occurredAt})? _pendingSos;
-
   void replace(List<AlertModel> alerts) => state = alerts;
 
-  Future<void> triggerSOSAlert({
-    required String patientId,
-    required String patientName,
-  }) async {
-    var pending = _pendingSos;
-    if (pending == null || pending.patientId != patientId) {
-      final now = DateTime.now();
-      pending = (
-        patientId: patientId,
-        key: 'sos:$patientId:${now.microsecondsSinceEpoch}',
-        occurredAt: now,
-      );
-      _pendingSos = pending;
-    }
-    final occurredAt = pending.occurredAt;
-    final backendId = await _repository?.createSos(
-      patientId: patientId,
-      idempotencyKey: pending.key,
-      occurredAt: occurredAt,
-    );
-    _pendingSos = null;
+  /// Shows an SOS the server has confirmed. Keeps the alert if it is already
+  /// in the list, because it may include a caregiver's response.
+  void addSentSos(SentSos sent, {required String patientName}) {
+    if (state.any((alert) => alert.id == sent.alertId)) return;
     final sosAlert = AlertModel(
-      id: backendId ?? 'alt-${occurredAt.microsecondsSinceEpoch}',
-      patientId: patientId,
+      id: sent.alertId,
+      patientId: sent.patientId,
       patientName: patientName,
       type: AlertType.sos,
       severity: AlertSeverity.critical,
       title: '🚨 EMERGENCY SOS ACTIVATED',
       description:
           'Patient pressed the emergency SOS button. Immediate caregiver acknowledgement required.',
-      timestamp: occurredAt,
+      timestamp: sent.occurredAt,
       status: AlertStatus.active,
     );
-    state = [sosAlert, ...state.where((alert) => alert.id != sosAlert.id)];
+    state = [sosAlert, ...state];
   }
 
   Future<void> acknowledgeAlert(String alertId, String caregiverName) async {
@@ -1085,6 +1067,32 @@ final locationTrackerProvider = Provider<LocationTracker?>((ref) {
   ref.onDispose(tracker.stop);
   unawaited(tracker.startIfPermitted());
   return tracker;
+});
+
+/// Sends the patient's SOS and retries until the server confirms it.
+/// Watched by the patient shell, so retries continue on every tab.
+final sosOutboxProvider = StateNotifierProvider<SosOutbox, SosDelivery>((ref) {
+  final userId = ref.watch(sessionProvider.select((s) => s.userId));
+  final active = ref.watch(sessionProvider.select((s) => s.canAccessPatient));
+  return SosOutbox(
+    repository: ref.watch(careRepositoryProvider),
+    userId: userId,
+    active: active,
+    onSent: (sent) {
+      ref
+          .read(alertsProvider.notifier)
+          .addSentSos(sent, patientName: ref.read(patientProvider).name);
+      // Send a fresh location right away so caregivers can find the patient.
+      final tracker = ref.read(locationTrackerProvider);
+      if (tracker != null) unawaited(tracker.sendNow());
+      // Shows any response a caregiver has already made, and loads what could
+      // not be loaded offline.
+      ref.invalidate(careBootstrapProvider);
+      if (ref.read(careRealtimeProvider).hasError) {
+        ref.invalidate(careRealtimeProvider);
+      }
+    },
+  );
 });
 
 /// The selected patient's doses over the last 7 days. Reloads whenever

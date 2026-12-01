@@ -1084,6 +1084,27 @@ class SupabaseCareRepository implements CareRepository {
   );
 
   @override
+  Future<String?> findSos({
+    required String patientId,
+    required String idempotencyKey,
+  }) async {
+    try {
+      final row = await _client
+          .from('alerts')
+          .select('id')
+          .eq('patient_id', patientId)
+          // create_sos adds this prefix to the key.
+          .eq('dedupe_key', 'sos:$idempotencyKey')
+          .maybeSingle();
+      return row?['id'] as String?;
+    } on PostgrestException catch (error) {
+      // The server replied but could not check. Sending the SOS matters more.
+      debugPrint('Unable to check for an existing SOS: $error');
+      return null;
+    }
+  }
+
+  @override
   Future<String> createSos({
     required String patientId,
     required String idempotencyKey,

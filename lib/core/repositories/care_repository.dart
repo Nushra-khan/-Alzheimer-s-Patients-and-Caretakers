@@ -208,6 +208,12 @@ abstract interface class CareRepository {
     required DateTime occurredAt,
   });
 
+  /// The alert already created for this SOS, or null if there is none.
+  Future<String?> findSos({
+    required String patientId,
+    required String idempotencyKey,
+  });
+
   Future<String> createSos({
     required String patientId,
     required String idempotencyKey,
