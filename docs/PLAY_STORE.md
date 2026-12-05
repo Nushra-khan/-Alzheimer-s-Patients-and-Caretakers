@@ -207,7 +207,7 @@ OpenStreetMap. The form, the app and the privacy policy must agree.
 | Name, email, user ID | Account and app features |
 | Phone number, address, other details | Optional profile information |
 | Health information | Patient details, medicines, doses, routines |
-| Precise location | Optional; only after the patient agrees |
+| Precise location | Optional. Sharing with caregivers and adding it to SOS texts each need their own agreement. Up to 12 hours of unsent locations are encrypted on the phone and sent later. |
 | Approximate location | Check the rules for reduced-accuracy permission and the map area sent to OpenStreetMap |
 | Photos | Optional profile photo |
 | Other people's details | Emergency contacts and doctor, typed in by a user. Memora does not read the phone's contacts. |
@@ -216,7 +216,9 @@ OpenStreetMap. The form, the app and the privacy policy must agree.
 | Battery level | Sent with location. Check which Google category fits. |
 
 - **Encrypted while being sent:** yes for the app's configured HTTPS services;
-  check every package. Text messages sent from the phone's own app are separate.
+  check every package. Text messages sent from the phone's own app are
+  separate. They can include a location if the patient has agreed and taps
+  Send. Memora does not request `SEND_SMS`.
 - **Users can request deletion:** yes, in the app and on the web page. Explain
   which records are kept.
 - **Sold or used for ads:** no.
@@ -264,7 +266,10 @@ OpenStreetMap. The form, the app and the privacy policy must agree.
       location on and off, safe zones and account deletion work in the version
       installed **from Google Play**.
 - [ ] The location explanation appears before Android's permission request on
-      a new phone, and **Not now** leaves location sharing off.
+      a new phone, and **Not now** leaves location sharing off. The same is
+      true for **Add location to SOS texts**.
+- [ ] SOS texts show the right location, or say that it is old or unavailable.
+      Locations saved offline appear on the trail later without false alerts.
 - [ ] Tested with large text, TalkBack, no internet and low battery, and on
       several phones.
 - [ ] Crash reporting, monitoring, support and a plan for serious problems are

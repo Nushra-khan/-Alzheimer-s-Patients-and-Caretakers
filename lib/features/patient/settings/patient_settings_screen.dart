@@ -195,6 +195,35 @@ class PatientSettingsScreen extends ConsumerWidget {
                 },
               ),
             ),
+            const SizedBox(height: 12),
+            Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                value: ref.watch(sosTextConsentProvider) == true,
+                activeThumbColor: AppTheme.primaryColor,
+                title: const Text(
+                  'Add location to SOS texts',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                subtitle: const Text(
+                  'Adds a map link to texts for your emergency contacts. You '
+                  'still need to tap Send.',
+                ),
+                onChanged: (val) async {
+                  if (val) {
+                    await agreeToSosTextLocation(context, ref);
+                  } else {
+                    await ref.read(sosTextConsentProvider.notifier).withdraw();
+                  }
+                },
+              ),
+            ),
             const SizedBox(height: 24),
 
             // Approved Caregivers Section

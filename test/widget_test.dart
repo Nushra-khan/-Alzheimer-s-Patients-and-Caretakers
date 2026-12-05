@@ -104,7 +104,13 @@ void main() {
     );
 
     final removeButton = find.byTooltip('Remove Sunita Sharma');
+    await tester.scrollUntilVisible(
+      removeButton,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(removeButton);
+    await tester.pump();
     await tester.tap(removeButton);
     await tester.pumpAndSettle();
 

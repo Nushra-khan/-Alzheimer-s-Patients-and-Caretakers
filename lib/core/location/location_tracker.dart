@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../repositories/care_repository.dart';
+import 'location_backlog.dart';
 import 'location_permission.dart';
 
 /// Sends the patient's location to the backend while sharing is on.
@@ -14,12 +15,18 @@ import 'location_permission.dart';
 /// after moving 100 m, or when the interval chosen by the backend has passed:
 /// 5 minutes normally, 1 minute while outside the safe zone or during an SOS.
 class LocationTracker {
-  LocationTracker(this._repository);
+  LocationTracker(this._repository, {this._backlog});
 
   final CareRepository _repository;
+
+  /// Saves locations that could not be sent. Null when nobody is signed in.
+  final LocationBacklog? _backlog;
   final Battery _battery = Battery();
 
   static const _moveThresholdMeters = 100.0;
+
+  /// A stuck request must not stop later locations from being saved.
+  static const _sendTimeout = Duration(seconds: 20);
 
   StreamSubscription<Position>? _subscription;
   Timer? _heartbeat;
@@ -65,7 +72,7 @@ class LocationTracker {
   Future<void> sendNow() async {
     final position = await _currentPosition();
     if (position != null) {
-      await _send(position);
+      await send(position);
     } else {
       _scheduleHeartbeat();
     }
@@ -95,7 +102,7 @@ class LocationTracker {
               position.longitude,
             ) >=
             _moveThresholdMeters;
-    if (intervalPassed || moved) unawaited(_send(position));
+    if (intervalPassed || moved) unawaited(send(position));
   }
 
   /// When the phone is not moving, the stream is quiet; this timer still
@@ -128,26 +135,51 @@ class LocationTracker {
     }
   }
 
-  Future<void> _send(Position position) async {
+  @visibleForTesting
+  Future<void> send(Position position) async {
     if (_sending || _stopped) return;
     _sending = true;
+    final idempotencyKey =
+        'location:${position.timestamp.microsecondsSinceEpoch}:'
+        '${position.latitude}:${position.longitude}';
     try {
-      final nextSeconds = await _repository.recordLocation(
+      final batteryLevel = await _batteryLevel();
+      if (_stopped) return;
+      final request = _repository.recordLocation(
         latitude: position.latitude,
         longitude: position.longitude,
         accuracyMeters: position.accuracy,
         observedAt: position.timestamp,
-        batteryLevel: await _batteryLevel(),
-        idempotencyKey:
-            'location:${position.timestamp.microsecondsSinceEpoch}:'
-            '${position.latitude}:${position.longitude}',
+        batteryLevel: batteryLevel,
+        idempotencyKey: idempotencyKey,
       );
+      final nextSeconds = await request.timeout(_sendTimeout);
       _lastSent = position;
       _lastSentAt = DateTime.now();
       _interval = Duration(seconds: nextSeconds.clamp(30, 900));
+      // The current location goes first, because it matters most.
+      if (!_stopped) unawaited(_backlog?.upload(_repository));
+    } on LocationSharingOffException {
+      // Turned off from another phone, so saved locations must not be sent.
+      unawaited(_backlog?.removeAll());
     } catch (error) {
-      // Offline or a server error: try again at the next interval.
-      debugPrint('Location update failed: $error');
+      // Offline or a server error: keep this location for the trail, and try
+      // again with a new one at the next interval.
+      debugPrint('Location update failed: ${error.runtimeType}');
+      if (!_stopped) {
+        // Storage must never hold up the next live location.
+        unawaited(
+          _backlog?.add(
+            UnsentLocation(
+              latitude: position.latitude,
+              longitude: position.longitude,
+              accuracyMeters: position.accuracy,
+              observedAt: position.timestamp,
+              idempotencyKey: idempotencyKey,
+            ),
+          ),
+        );
+      }
     } finally {
       _sending = false;
       _scheduleHeartbeat();

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../location/location_backlog.dart';
 import '../models/models.dart';
 import 'care_repository.dart';
 
@@ -787,19 +788,37 @@ class SupabaseCareRepository implements CareRepository {
     required int? batteryLevel,
     required String idempotencyKey,
   }) async {
-    final result = await _client.rpc<Map<String, dynamic>>(
-      'record_location',
-      params: {
-        'target_latitude': latitude,
-        'target_longitude': longitude,
-        'target_accuracy_meters': accuracyMeters,
-        'target_observed_at': observedAt.toUtc().toIso8601String(),
-        'target_battery_level': batteryLevel,
-        'request_idempotency_key': idempotencyKey,
-      },
-    );
-    return (result['next_update_seconds'] as num?)?.toInt() ?? 300;
+    try {
+      final result = await _client.rpc<Map<String, dynamic>>(
+        'record_location',
+        params: {
+          'target_latitude': latitude,
+          'target_longitude': longitude,
+          'target_accuracy_meters': accuracyMeters,
+          'target_observed_at': observedAt.toUtc().toIso8601String(),
+          'target_battery_level': batteryLevel,
+          'request_idempotency_key': idempotencyKey,
+        },
+      );
+      return (result['next_update_seconds'] as num?)?.toInt() ?? 300;
+    } on PostgrestException catch (error) {
+      if (error.message == 'location sharing is turned off') {
+        throw const LocationSharingOffException();
+      }
+      rethrow;
+    }
   }
+
+  @override
+  Future<bool> recordPastLocations(List<UnsentLocation> locations) =>
+      _client.rpc<bool>(
+        'record_past_locations',
+        params: {
+          'target_locations': [
+            for (final location in locations) location.toJson(),
+          ],
+        },
+      );
 
   static DateTime? _parseTime(Object? value) =>
       value is String ? DateTime.tryParse(value)?.toLocal() : null;

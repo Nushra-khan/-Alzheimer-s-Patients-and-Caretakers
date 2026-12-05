@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../location/location_backlog.dart';
 import '../models/models.dart';
 
 class NoPatientConnectionException implements Exception {
@@ -7,6 +8,11 @@ class NoPatientConnectionException implements Exception {
 
   @override
   String toString() => 'No patient is connected to this account.';
+}
+
+/// The patient turned location sharing off, perhaps from another phone.
+class LocationSharingOffException implements Exception {
+  const LocationSharingOffException();
 }
 
 /// Boundary between presentation state and the trusted backend.
@@ -192,6 +198,10 @@ abstract interface class CareRepository {
     required int? batteryLevel,
     required String idempotencyKey,
   });
+
+  /// Adds locations recorded while offline to the trail. Returns false when
+  /// sharing is off, so they must be deleted from the phone.
+  Future<bool> recordPastLocations(List<UnsentLocation> locations);
 
   Stream<PatientModel> watchPatient(String patientId);
 

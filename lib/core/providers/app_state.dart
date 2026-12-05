@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/auth_service.dart';
 import '../config/app_config.dart';
+import '../location/location_backlog.dart';
 import '../location/location_consent.dart';
 import '../location/location_tracker.dart';
 import '../push/push_service.dart';
@@ -15,6 +16,8 @@ import '../models/models.dart';
 import '../repositories/care_repository.dart';
 import '../repositories/supabase_care_repository.dart';
 import '../sos/sos_outbox.dart';
+import '../sos/sos_text.dart';
+import '../storage/private_list.dart';
 
 final careRepositoryProvider = Provider<CareRepository?>((ref) {
   if (!AppConfig.hasSupabaseConfiguration) return null;
@@ -38,6 +41,14 @@ class SessionNotifier extends StateNotifier<AppSession> {
   SessionNotifier({void Function(bool)? onPasswordRecovery})
     : _onPasswordRecovery = onPasswordRecovery ?? _ignorePasswordRecovery,
       super(const AppSession.signedOut()) {
+    // The next person to use this phone must not get saved contacts or
+    // locations. Covers signing out, expired sessions and account deletion.
+    addListener((session) {
+      if (!session.isAuthenticated && !session.isRestoring) {
+        unawaited(PrivateList.clearAll());
+      }
+    }, fireImmediately: false);
+
     if (AppConfig.hasSupabaseConfiguration) {
       _authService = AuthService(Supabase.instance.client);
       _authSubscription = _authService!.authStateChanges.listen((authState) {
@@ -874,6 +885,22 @@ final careBootstrapProvider = FutureProvider<CareBootstrapStatus>((ref) async {
   }
 
   final selectedPatientId = ref.watch(selectedPatientIdProvider);
+
+  // Show the patient's saved contacts first, so SOS calls and texts work
+  // offline.
+  final userId = session.userId;
+  final savedContacts = session.canAccessPatient && userId != null
+      ? SavedContacts(userId)
+      : null;
+  if (savedContacts != null && ref.read(emergencyContactsProvider).isEmpty) {
+    final contacts = await savedContacts.read();
+    if (contacts.isNotEmpty &&
+        ref.read(sessionProvider) == session &&
+        ref.read(emergencyContactsProvider).isEmpty) {
+      ref.read(emergencyContactsProvider.notifier).replace(contacts);
+    }
+  }
+
   late final String patientId;
   try {
     patientId =
@@ -909,9 +936,10 @@ final careBootstrapProvider = FutureProvider<CareBootstrapStatus>((ref) async {
       repository.loadCaregivers(patientId),
       ref.read(caregiversProvider),
     ),
-    _withFallback<List<EmergencyContact>>(
+    // Null means loading failed, which is different from having no contacts.
+    _withFallback<List<EmergencyContact>?>(
       repository.loadEmergencyContacts(patientId),
-      ref.read(emergencyContactsProvider),
+      null,
     ),
     _withFallback<LocationStatus?>(
       repository.loadLocationStatus(patientId),
@@ -935,9 +963,11 @@ final careBootstrapProvider = FutureProvider<CareBootstrapStatus>((ref) async {
   ref
       .read(caregiversProvider.notifier)
       .replace(values[4] as List<CaregiverModel>);
-  ref
-      .read(emergencyContactsProvider.notifier)
-      .replace(values[5] as List<EmergencyContact>);
+  final contacts = values[5] as List<EmergencyContact>?;
+  if (contacts != null) {
+    ref.read(emergencyContactsProvider.notifier).replace(contacts);
+    if (savedContacts != null) unawaited(savedContacts.save(contacts));
+  }
   final locationStatus = values[6] as LocationStatus?;
   if (locationStatus != null) _applyLocationStatus(ref, locationStatus);
   ref.read(locationLoadFailedProvider.notifier).state = locationStatus == null;
@@ -1044,6 +1074,23 @@ final locationConsentProvider =
       return LocationConsentNotifier(userId);
     });
 
+/// Whether the signed-in person agreed on this phone to add their location to
+/// SOS texts.
+final sosTextConsentProvider =
+    StateNotifierProvider<SosTextConsentNotifier, bool?>((ref) {
+      final userId = ref.watch(
+        sessionProvider.select((session) => session.userId),
+      );
+      return SosTextConsentNotifier(userId);
+    });
+
+/// Finds a location for SOS texts. Null unless the patient has agreed.
+final sosLocationFinderProvider = Provider<SosLocationFinder?>((ref) {
+  final session = ref.watch(sessionProvider);
+  final agreed = ref.watch(sosTextConsentProvider) == true;
+  return session.canAccessPatient && agreed ? SosLocationFinder() : null;
+});
+
 /// Runs location tracking on the patient's phone while sharing is on and the
 /// patient has agreed to it on this phone.
 /// Watched by the patient shell, so it stops when the patient signs out.
@@ -1063,7 +1110,11 @@ final locationTrackerProvider = Provider<LocationTracker?>((ref) {
       !agreed) {
     return null;
   }
-  final tracker = LocationTracker(repository);
+  final userId = session.userId;
+  final tracker = LocationTracker(
+    repository,
+    backlog: userId == null ? null : LocationBacklog(userId),
+  );
   ref.onDispose(tracker.stop);
   unawaited(tracker.startIfPermitted());
   return tracker;

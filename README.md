@@ -43,12 +43,19 @@ follow-up.
 - Email/password and Google sign-in
 - Today's medicines, with taken, skipped and undo
 - Daily routines, and reminders for medicines and routines on the phone
-- SOS alerts, plus quick calls and texts to emergency contacts
+- SOS alerts, plus quick calls and texts to emergency contacts. An unsent SOS
+  is saved and retried while Memora is running, including after it is reopened.
+- Optional location in SOS texts: a map link with its time and accuracy. It is
+  off until the patient agrees, and they must tap **Send** themselves.
+- Emergency contacts available offline, once they have been loaded on that phone
 - A Medical ID to show someone who is helping
 - A profile with a photo and health details
 - Optional location sharing, with a clear explanation first. Location is never
   collected until the patient agrees on that phone, and a notification shows
   while it is being shared.
+- Up to 12 hours of unsent locations, saved while sharing is running and added
+  to the trail later. They never create alerts. Uploading them needs migration
+  `0025`.
 - Invitation codes for caregivers, and the option to remove their access
 
 ### Caregiver experience
@@ -83,7 +90,10 @@ follow-up.
 - Agreement to both when creating an account. This is **not saved on the server
   yet**, and existing users are not asked.
 - Location agreement saved on the phone for each user. Withdrawing it stops
-  location updates from that phone.
+  location updates from that phone and deletes unsent locations. Location in
+  SOS texts needs a separate agreement.
+- Emergency contacts and unsent locations encrypted on the patient's phone, and
+  deleted when they sign out. An unsent SOS is not encrypted by Memora.
 - Account deletion in the app, and a tool that builds a public page for
   deletion requests
 - Android backups turned off for Memora's private app data
@@ -91,6 +101,7 @@ follow-up.
 > [!NOTE]
 > **Updating an older version:** location sharing pauses until the patient opens
 > **Today > Review**, taps **I agree**, and allows location if Android asks.
+> This includes patients who agreed before offline locations were added.
 > Until then, caregivers get no new locations, battery levels or safe-zone
 > alerts from that phone. SOS still works, but does not send a new location.
 
@@ -113,6 +124,7 @@ follow-up.
 | State management | Riverpod |
 | Navigation | GoRouter |
 | Backend | Supabase Auth, PostgreSQL, PostGIS, Storage, Realtime, and Edge Functions |
+| Private data on the phone | flutter_secure_storage |
 | Maps and location | flutter_map, OpenStreetMap tiles, and Geolocator |
 | Notifications | Local reminders; Firebase Cloud Messaging for caregiver alerts (setup required) |
 | Security | Supabase Row Level Security and database functions |
@@ -132,6 +144,8 @@ lib/
     push/                 Caregiver push notifications
     reminders/            Medicine and routine reminders
     repositories/         Repository contract and Supabase implementation
+    sos/                  Saving and retrying SOS alerts, and SOS texts
+    storage/              Encrypted data kept on the phone
   features/
     auth/                 Login, sign-up, role choice, and password reset
     caregiver/            Home, location, alerts, schedules, and profile
@@ -199,8 +213,9 @@ role key in the Flutter app or commit it to source control.
    ```
 
    The remote column in `migration list` should contain every local migration
-   from `0001` through `0024`. Migration `0024` prepares the database for push
-   notifications, but does not set them up by itself.
+   from `0001` through `0025`. Migration `0024` prepares the database for push
+   notifications, but does not set them up by itself. `0025` does not need
+   `0024`.
 
 3. Check the resulting database schema:
 
@@ -436,6 +451,7 @@ in two safe, private places. Never commit or share them.
 | `0022_location_trail.sql` | Returns the patient's recent positions so caregivers can see where they have been |
 | `0023_medication_weekdays.sql` | Lets medicines run on chosen weekdays and stop on an end date; dose creation follows them |
 | `0024_push_notifications.sql` | Saves caregiver notification tokens and prepares queued alerts for sending, with retries and a record of each attempt |
+| `0025_past_locations.sql` | Adds locations recorded while offline to the trail without changing the patient's status or creating alerts, and records when sharing was turned on |
 
 Never edit a migration that has already been applied to a shared environment.
 Create a new numbered migration for every schema or policy change.
