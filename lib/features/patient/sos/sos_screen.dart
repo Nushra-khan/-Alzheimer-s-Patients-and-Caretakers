@@ -8,6 +8,7 @@ import '../../../app/theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/app_state.dart';
 import '../../../core/sos/sos_outbox.dart';
+import '../../../core/sos/sos_text.dart';
 
 class SosScreen extends ConsumerStatefulWidget {
   const SosScreen({super.key});
@@ -25,7 +26,12 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   /// responds (alerts refresh live).
   SentSos? _sent;
 
+  /// True for a few seconds while a location is found for the text.
+  bool _preparingText = false;
+
   void _startSosCountdown() {
+    // GPS can be slow, so start now in case a text is needed.
+    ref.read(sosLocationFinderProvider)?.start();
     setState(() {
       _isCountingDown = true;
       _countdownSeconds = 5;
@@ -112,8 +118,9 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   /// Opens the phone's messaging app with a help message addressed to the
   /// emergency contacts. Works without internet over the mobile network.
   Future<void> _textContacts() async {
+    if (_preparingText) return;
     final contacts = ref.read(emergencyContactsProvider);
-    final name = ref.read(patientProvider).name;
+    final patient = ref.read(patientProvider);
     final numbers = [
       for (final contact in contacts) contact.phone.replaceAll(' ', ''),
     ];
@@ -127,9 +134,24 @@ class _SosScreenState extends ConsumerState<SosScreen> {
       );
       return;
     }
+    PatientLocation? location;
+    final finder = ref.read(sosLocationFinderProvider);
+    if (finder != null) {
+      setState(() => _preparingText = true);
+      location = await finder.find();
+      if (!mounted) return;
+      setState(() => _preparingText = false);
+    }
     final message = Uri.encodeComponent(
-      'I need help. This is $name, sent from the Memora app. '
-      'Please call me now.',
+      buildSosText(
+        // The name is only a placeholder until the patient has been loaded.
+        name: patient.id.isEmpty ? '' : patient.name,
+        // Checked again, in case the patient turned it off while waiting.
+        includeLocation:
+            finder != null && ref.read(sosTextConsentProvider) == true,
+        location: location,
+        now: DateTime.now(),
+      ),
     );
     final opened = await launchUrl(
       Uri.parse('sms:${numbers.join(',')}?body=$message'),
@@ -297,7 +319,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                       _PendingSosStatus(
                         delivery: delivery,
                         pressedAt: _formatTimestamp(pending.occurredAt),
-                        onText: _textContacts,
+                        onText: _preparingText ? null : _textContacts,
                         onSendNow: _triggerFinalSos,
                         onStop: _confirmStopTrying,
                       ),
@@ -349,10 +371,16 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(220, 48),
                         ),
-                        onPressed: _textContacts,
+                        onPressed: _preparingText ? null : _textContacts,
                         icon: const Icon(Icons.sms_outlined),
-                        label: const Text('Also text my contacts'),
+                        label: Text(
+                          _preparingText
+                              ? 'Finding your location...'
+                              : 'Also text my contacts',
+                        ),
                       ),
+                      const SizedBox(height: 8),
+                      const _TapSendHint(),
                       const SizedBox(height: 8),
                       TextButton.icon(
                         onPressed: _startSosCountdown,
@@ -587,7 +615,9 @@ class _PendingSosStatus extends StatelessWidget {
 
   final SosDelivery delivery;
   final String pressedAt;
-  final VoidCallback onText;
+
+  /// Null while a location is being found for the text.
+  final VoidCallback? onText;
   final VoidCallback onSendNow;
   final VoidCallback onStop;
 
@@ -642,8 +672,12 @@ class _PendingSosStatus extends StatelessWidget {
           ),
           onPressed: onText,
           icon: const Icon(Icons.sms_rounded),
-          label: const Text('Text my contacts'),
+          label: Text(
+            onText == null ? 'Finding your location...' : 'Text my contacts',
+          ),
         ),
+        const SizedBox(height: 8),
+        const _TapSendHint(),
         if (failed) ...[
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -661,6 +695,20 @@ class _PendingSosStatus extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Memora opens the text but cannot send it.
+class _TapSendHint extends StatelessWidget {
+  const _TapSendHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Text(
+      'Your messages app will open. Tap Send there.',
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 16, color: AppTheme.textPrimary),
     );
   }
 }
